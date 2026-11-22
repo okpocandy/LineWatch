@@ -18,6 +18,10 @@
 ExportedObj/
 .consulo/
 *.csproj
+!/Server/**/*.csproj
+/Server/**/bin/
+/Server/**/obj/
+/Server/**/[Ll]ogs/
 *.unityproj
 *.sln
 *.slnx

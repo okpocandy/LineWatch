@@ -6,7 +6,7 @@
 
 현재 개발·실행·빌드의 기준 씬은 **`Assets/01.Scenes/LineWatch.unity`**입니다. 초기 개별 시험용 RobotLab은 의존성 확인과 미커밋 원본 백업 후 2026-11-18에 제거했습니다. 이후 RobotLab 복귀/보존 검사는 하지 않으며, 아래 과거 RobotLab 시험 기록과 현재 절차를 구분합니다.
 
-**LW-15 구현·집중 API 검증·사용자 기본 확인 완료 및 커밋(2026-11-22).** LW-15의 관제 요약·FK/IK 진단·수락 목표/실제 오차·수동 TCP 허용 조건/입력 UI 구현과 집중 API 검증·사용자 기본 확인을 완료했다. 사용자 커밋 요청에 따라 자체 코드·Footprint 참조3줄·검증 도구·README/워크플랜을 이번 커밋에 포함한다. 직전 LW-12A/13 직접 확인 완료 문서도 함께 반영한다. 기존 성공 보고서5개를 재사용하고 추가 실행 검증/빌드/푸시는 하지 않았다. 다음은 LW-16 별도 C# 서버이며 사용자 runInBackground 변경은 커밋에서 제외한다.
+**LW-16·LW-17 완료 — 별도 서버·Unity 비동기 연동 최종 정리(2026-11-23).** LW-16 별도 서버와 LW-17 Unity 비동기 연동을 완료했다. 약5Hz 실제 상태 전송·Start/Pause/Stop 실행/중복 방지/결과 재보고·관절/TCP·상품/FIFO/실물 대조 전송을 연결했고, 기존 집중 검증 보고서8개의 성공 근거를 최종 대조했다. 이번 정리는 문서/커밋 범위 확인이며 빌드·HTTP·Unity 시험을 반복하지 않았다. LW-16/17 완료분을 이번 선별 커밋에 포함하고 사용자 runInBackground는 제외한다. 다음은 LW-18 오프라인·재연결·오래된 명령/데이터 보호다.
 
 기존 Windows x64/Mono 빌드 `Builds/Windows-OwnCode/LineWatch.exe`는 빌드 오류 0건이며 새 exe의 실행·종료 확인은 실행 권한 요청 거절로 미완료입니다. 초기 LW-02 실행 검증 이력과 구분하며, 기존 실행물에는 LW-04·FANUC의 후속 변경이 포함되지 않습니다.
 
@@ -42,6 +42,8 @@ RobotLab에는 기존 SCARA와 **FANUC CRX-10iA/L**을 함께 배치했습니다
 | LW-13 완료 | 목록/상세·Scene 선택/강조/Alt 탐색·명시 보기·검색/기종 필터 구현/API 검증·사용자 기본 직접 확인 완료 |
 | LW-14 완료 | 고장 문맥/원인 상품 ID·공급/로봇 정체·명시 복구/안내 구현/API·사용자 기본 확인 완료·5b50395 커밋 |
 | LW-15 완료 | 진단·수동 허용/입력·수동 이동/A·B실적/인계 요약 구현·집중 API 검증·사용자 기본 확인 완료. 이번 완료 커밋에 반영 |
+| LW-16 완료 | 별도 C# 서버의 상태·3종 명령/중복/결과·이벤트 파일/최근 조회와 집중 HTTP 검증·최종 정리 완료. Unity 연결은LW-17 |
+| LW-17 완료 | 실제 상태약5Hz·외부명령/중복방지/결과재보고·관절/TCP·상품/FIFO/실물대조 전송과집중API검증/최종인계완료. 장애/오래된명령보호는LW-18 |
 
 진행 순서는 **SCARA LW-07 → FANUC LW-07A~07D → 양쪽 경유점·물류 셀·단독 집기 LW-08~12 → 순차 통합 LW-12A**입니다. 관제·알람·서버·최종 영상에도 두 기종의 ID·관절·TCP·실패 원인과 인계 상태를 연결합니다. FANUC는 전체 회전, SCARA는 수평각 오차를 확인합니다. 확대 범위의 일정은 FANUC 기구학·수렴 검증 후 재산정하며 기존 6~8주 추정과 구분합니다.
 
@@ -493,6 +495,119 @@ AI는 버튼의 활성/표시·기본 너비 경계와 API 실행을 검증했�
 - 범위/요청: 사용자의 `커밋해줘` 요청에 따라 LW-15 자체 코드·수동 입력 모델/View와 Unity 메타·기존 Footprint 참조3줄·검증 도구2개·README/워크플랜을 선별한다. 앞서 요청받은 LW-12A/13 직접 확인 완료 체크의 문서 변경도 포함한다. 사용자 기본 확인은 직전 상세 절차 범위이며 모든 목표/오류 수동 재시험으로 확대하지 않는다.
 - 확인/보존: 로컬 집중 보고서5개(equipment-diagnostics, tcp-command-diagnostics, manual-tcp-admission, manual-tcp-ui, control-summary)의 passed=true를 읽고 변경/스테이징 범위와 diff 공백 오류를 확인했다. 기존 성공 검증/100개/전체 회귀·메타/일괄 해시는 재실행하지 않았다. 사용자 ProjectSettings/ProjectSettings.asset의 runInBackground=1은 작업 트리에 보존하고 커밋에서 제외한다. AI 직접 클릭/콜백·UI입력 주입·추가 빌드·푸시는 하지 않는다.
 - 다음: LW-15 완료분은 이번 커밋에 포함하며 LW-16 별도 C# 서버는 아직 시작하지 않았다. 앞 단계의 검증 범위/미검증 한계와 검증 축소 원칙은 그대로 유지한다.
+
+### LW-16 ① 별도 C# 서버·기본 상태 수신/조회 — 구현·집중 검증 완료(2026-11-22)
+
+- 환경/변경: 기존 서버 프로젝트가 없음을 확인하고 Server/LineWatch.Server에 ASP.NET Core Minimal API를 만들었다. 설치된 SDK11.0.100/런타임11을 사용하며 Server/global.json은 같은 feature band의 설치된 패치만 허용한다. 프로젝트는net11.0·외부NuGet PackageReference 없음이며 Unity/패키지/씬/프로젝트 설정은 수정하지 않았다. Unity용 *.csproj 제외 규칙에는 Server의 자체 프로젝트 예외만 추가하고 서버 bin/obj는 제외했다. 구현 근거는 [Microsoft Minimal APIs](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis?view=aspnetcore-11.0)와 [global.json](https://learn.microsoft.com/en-us/dotnet/core/tools/global-json) 문서 및 설치 SDK의 실제 빌드다.
+- API/의미: 기본 주소는http://127.0.0.1:5080이며 GET /health, POST/GET /api/cells/{cellId}/state를 제공한다. payload는 셀 상태·SCARA/FANUC 각1개의 ID/순차 상태/단계/보유 상품·인계 상품/고장 사유의 기본 보고다. 아직 관절/TCP 전체 전송 계약은 아니며 Unity가 원본이라는 원칙대로 서버는 물리 보유/운전 상태를 추론하거나 변경하지 않는다. 수신UTC와 셀ID를 붙여 최신 완전한 snapshot을 메모리에 교체하고 미수신 셀은404로 반환한다. 잘못된 셀/로봇 형식/상태는400이고 JSON 구문 오류도400이다. 현재 최신은 서버 쓰기 완료 순서이며 원본 순번/오래된 데이터·재접속 처리와 재시작 보존은 아직 없다.
+- 문제/해결/집중 결과: 서버 빌드는 경고/오류0이었다. 첫 검증 도구 실행에서 프로세스 시작 직후 빈 stdout 파일을 정규식에 넘겨 오류가 나, 로그에 내용이 생긴 뒤 주소를 읽도록 대기 조건을 고쳤다. 두 번째 도구 실행은 임의 로컬 포트의 서버를 숨김 시작해 health200·미수신404·Stopped/Running 상태2건 수신/조회·SCARA 단계 갱신/FANUC 상태 유지·잘못된 상태400·깨진JSON400·거부 후 기존 응답/수신시각 동일을 확인했다. finally에서 자신이 띄운 서버PID만 종료했고 serverStopped=true다. 근거는 Tools/Verification/VerifyLineWatchServer.ps1, 로컬 Logs/LW16/state-api.json과 server-stdout/server-stderr.log다. csproj 추적 가능·bin/obj 제외도 확인했다. 기존 Unity/100개/전체 회귀·메타·일괄 해시는 재실행하지 않았다.
+- 역할/한계/다음: 사용자는 LW-15 커밋 후 다음 개발을 요청했고 AI가 계획/설치 SDK 조사·작은 서버/계약·HTTP 검증 도구·문서를 작성했다. HTTP 검증 데이터는 도구가 만든 예시이며 실제 Unity 상태가 서버로 전달된 것으로 주장하지 않는다. 상태 수신/최신 조회만 구현했고 명령 전달/이벤트 기록·영속 저장·동시/지연/재접속·전체 기종 진단 전송은 이번 범위가 아니다. Unity Play/직접 버튼 클릭·callback/입력 주입은 하지 않았다. 다음은 LW-16의 명령 전달/중복 ID를 작은 단위로 나누고 이벤트 기록을 연결하는 과정이며 Unity 비동기 연결은 LW-17이다. 사용자 runInBackground를 보존했고 커밋·푸시는 하지 않았다.
+
+실행은 PowerShell에서 다음과 같이 한다(종료는 Ctrl+C).
+
+```powershell
+Set-Location D:\Unity_study\LineWatch\Server\LineWatch.Server
+dotnet run --no-launch-profile
+```
+
+`GET http://127.0.0.1:5080/health`는 서버 동작을, `GET /api/cells/LineWatchCell/state`는 수신 상태를 조회한다. 아직 보내지 않았다면404가 정상이다. `POST /api/cells/LineWatchCell/state`의 첫 기본 payload 예시는 다음과 같다.
+
+```json
+{
+  "state": "Stopped",
+  "robots": [
+    { "id": "SCARA-01", "kind": "SCARA", "state": "Idle", "step": "대기", "heldProductId": null },
+    { "id": "FANUC-01", "kind": "FANUC", "state": "Idle", "step": "대기", "heldProductId": null }
+  ],
+  "handoffProductId": null,
+  "faultReason": null
+}
+```
+
+같은 HTTP 흐름 재현은 서버를 먼저 빌드한 뒤 프로젝트 루트에서 `./Tools/Verification/VerifyLineWatchServer.ps1`을 실행한다. 도구는 별도 임의 포트를 사용하고 자신이 시작한 서버만 종료한다.
+
+### LW-16 ② 명령 전달·GUID 중복·결과 보고 — 구현·집중 검증 완료(2026-11-22)
+
+- 계약/변경: 상태를 이미 수신한 셀에 Start/Pause/Stop을GUID 명령ID로 접수한다. 생성202/Pending, 같은 셀·같은GUID·같은 동작 재전송은200/기존 기록, 같은ID의 다른 동작은409다. 대기 조회는비파괴적이며 Sequence 순서로 돌려주고 결과가 보고될 때까지Pending이다. 실행 측은 succeeded:true/false와 거부 시필수 reason을 보고하고, 서버는Succeeded/Rejected와 보고 수신시각을 기록한다. 동일 결과의 재보고는 원래 결과/시각을 유지하며 충돌 결과는409다. 완료ID를 다시 제출해도 새 대기를 만들지 않는다. 단일 lock 안에서 기록 생성/결과 교체를 처리하고 명령 기록은 불변 record로 반환한다.
+- 권한/의미: 서버는 전송/결과 기록만 담당하며 접수를 Unity 실행 성공으로 표시하거나 셀 스냅샷을Running 등으로 바꾸지 않는다. 현재 실제 상태/상품/보유/권한에 따른 실행 허용과 명령 실행은 LW-17 Unity 클라이언트가 기존 CellRunController 경로에서 최종 판단한다. 이 단계의 GUID 중복 방지는 서버프로세스 메모리 내 접수/결과 이력이며 클라이언트의 중복 실행 방지·세션/오래된 명령·재접속/서버 재시작 보존은 후속이다. 승인 대기는FIFO이며Stop 우선 처리/선점 정책을 추가하지 않았다.
+- 집중 결과/근거: 고정SDK11.0.100의 빌드는 경고/오류0이다. VerifyLineWatchServer.ps1 -Mode Commands에서 임의 로컬 포트의 서버를 숨김 실행하고 알려진 셀 상태1건을 fixture로 준비했다. Start/Pause/Stop 접수202·미수신셀/명령404·동일ID/동작 접수/완료 재전송200/원래 receipt·다른동작ID충돌409·반복GET의동일 대기/Pause→Stop 순서·성공/거부 보고·거부사유 누락400·동일결과 재보고/완료시각 보존·결과충돌409·지원하지 않는Resume/빈GUID400·최종대기0과 셀스냅샷 불변이 통과했다. 성공/거부 보고는 시험 클라이언트가 보낸 예시이며 Unity를 실행한 것이 아니다. 서버는finally에서 자신의PID만 종료해serverStopped=true다. 근거는 Tools/Verification/VerifyLineWatchServer.ps1, 로컬 Logs/LW16/commands-api.json과 최신 서버 stdout/stderr다. ① 상태 API 전체 흐름/Unity/100개/전체 회귀·메타·일괄 해시는 반복하지 않았다.
+- 역할/한계/다음: 사용자는 다음 명령 전달 단위를 요청했고 AI가 기존 상태/명령 규칙 조사·메모리 명령 저장/API·집중 HTTP검증·문서를 수행했다. 패키지/Unity 코드·씬/설정/Play는 변경/실행하지 않았으며 AI 직접 클릭/callback·UI입력 주입은0회다. 동시 요청/다중 셀·네트워크 단절/지연·오래된 대기·진짜 Unity 실행 결과는 이번에 재현하지 않았다. 다음은 LW-16③ 간단한 이벤트 파일 기록/최근 조회이며 Unity 비동기 통신/실행은LW-17이다. 사용자 runInBackground를 보존했고 커밋·푸시는 하지 않았다.
+
+명령 API는 다음과 같다. `cellId`는 먼저 상태를 POST한 셀 ID를 사용한다.
+
+| 요청 | 의미 |
+| --- | --- |
+| `POST /api/cells/{cellId}/commands` | `{ "commandId": "11111111-1111-1111-1111-111111111111", "action": "Start" }` 접수 |
+| `GET /api/cells/{cellId}/commands/pending` | 결과 미보고 명령을 접수 순서대로 반복 조회 |
+| `GET /api/cells/{cellId}/commands/{commandId}` | 접수/최종 보고 결과 조회 |
+| `POST /api/cells/{cellId}/commands/{commandId}/result` | `{ "succeeded": false, "reason": "실행 거부 사유" }` 또는 성공 보고 |
+
+HTTP202와Pending은 전달 대기다. 최종 상태는 실행 측의 결과 보고이며 현재 서버가 실제 Unity 실행을 검증하는 것은 아니다. 명령 전용 HTTP 흐름은 빌드 후 프로젝트 루트에서 `./Tools/Verification/VerifyLineWatchServer.ps1 -Mode Commands`로 재현한다. 기본 실행 모드는 기존 State 시험이다.
+
+### LW-16 ③ 이벤트 파일 기록·최근 조회 — 구현·집중 검증 완료(2026-11-22)
+
+- 변경/근거: CellEventJournal을 추가하고 명령 저장 lock 안에서 파일 append 성공 뒤 메모리 접수/결과를 반영한다. CommandAccepted와 CommandResultReported에 UTC 기록시각·셀/명령ID·동작·상태·결과 사유를 담는다. 동일 ID/동작 또는 동일 결과 재전송은 기존 기록을 반환하며 이벤트를 추가하지 않는다. 상태 업로드/조회/대기 폴링은 기록하지 않는다.
+- API/파일: `GET /api/cells/{cellId}/events?limit=20`은 최신순이며 limit는1~100이다. 이력이 없는 셀은200/빈 배열이고 상태가 메모리에 없어도 파일 이력을 조회할 수 있다. 기본 파일은 서버 ContentRoot의 `Logs/events.jsonl`이며 `--EventFile <절대경로>`로 지정한다. 파일은 UTF-8 JSONL이고 런타임 Logs는Git에서 제외한다. 읽기/쓰기 오류 또는 깨진 JSON은503으로 응답하며 내부 경로는 응답에 노출하지 않는다.
+- 집중 검증: 고정SDK11.0.100 빌드 경고/오류0. `VerifyLineWatchServer.ps1 -Mode Events`에서 임의 로컬 포트의 숨김 서버를 사용해 빈 이력·접수/거부 결과·접수/결과 재전송의 기록 비증가·파일4건/대상 셀3건·다른 셀 필터·최신순/limit1·limit101의400을 확인했다. 이번 실행 전용 파일 경로를 잠시 빈 디렉터리로 막아 접수/결과/조회503, 실패 접수404, 실패 결과Pending 유지와 복원 후 같은ID 재시도를 확인했다. 근거는 검증 도구와 로컬 `Logs/LW16/events-api.json` 및 보고서가 지정한 JSONL이다. 서버는finally에서 자체PID만 종료했다. 이전 State/Commands 전체 흐름이나 Unity/100개/메타 검사는 반복하지 않았다.
+- 역할/한계/다음: 사용자는 다음 단위를 요청했고 AI가 서버 코드·HTTP fixture 검증·문서를 작성했다. 실제 Unity 실행 결과가 아니며 AI 직접 클릭/콜백·UI입력 주입은0회다. 이벤트 파일은 감사 이력이며 명령 대기/상태를 복원하지 않는다. 재시작 후 최근 조회는 파일을 읽는 구현이지만 재시작 시험은 이번 범위 밖이다. 조회는 파일 전체를 순회하며 보관/회전·다중 서버 동시 쓰기·강제 종료/부분 쓰기의 원자성은 보장하지 않는다. 파일 복구가 Unity 고장 복구를 뜻하지 않는다. 다음은④ LW-16 최소 범위 최종 정리이고 Unity 비동기 연결/실행은LW-17이다. 사용자 runInBackground를 보존했고 커밋·푸시는 하지 않았다.
+
+### LW-16 ④ 최소 서버 최종 정리·LW-17 인계 — 완료(2026-11-22)
+
+- 완료 판단/변경: ① 상태 수신/조회·② 명령 전달/결과·③ 이벤트 기록/최근 조회가 LW-16의 별도 서버 최소 범위를 충족하므로 전체 LW-16과④를 완료 체크했다. 실행 코드·Unity 씬/설정/패키지는 이번에 수정하지 않았다. 서버 단위 완료와 실제 Unity 외부 연동 완료를 혼동하지 않도록 경계를 정리했다.
+- 검증 근거 재사용: 로컬 `Logs/LW16/state-api.json`, `commands-api.json`, `events-api.json`의 passed=true·serverStopped=true를 읽었다. 기존 상태2건/대표400·명령3종/ID·결과 충돌409·이벤트 파일4건/대상 셀3건·기록 접근 실패503/상태 보존/재시도 성공을 근거로 삼았다. 이벤트 검증 자체가 외부 HTTP의 상태 fixture→명령 접수→결과 보고→파일/최근 조회를 한 흐름으로 다뤘다. 최종 빌드의 경고/오류0은③ 기록을 재사용하며 이번에 빌드/HTTP/Unity/전체 회귀를 재실행한 것으로 쓰지 않는다.
+- 역할/한계: 사용자는 최종 정리를 요청했고 AI가 완료 기준·코드 계약·기존 결과 대조와 문서 갱신을 했다. 사용자의 실제 Unity 외부 조작 확인이나 독립 코드 리뷰는 미보고다. 접수/결과는 시험 클라이언트 예시이며 서버 재시작 복원·동시 다중 서버·오래된 명령·통신 단절/재연결·실제 Unity 실행은 완료 범위 밖이다. 사용자 runInBackground와 기존 변경을 보존했고 커밋·푸시는 하지 않았다.
+
+LW-17에 넘길 계약과 순서는 다음과 같다.
+
+| 경계 | 계약/다음 구현 |
+| --- | --- |
+| 실행 환경 | 서버는 `Server/global.json`의 SDK11.0.100/net11.0을 사용하고 Unity 프로젝트와 참조를 분리한다. 기본 주소는 `http://127.0.0.1:5080`이며 기존 실행 안내대로 서버 폴더에서 `dotnet run --no-launch-profile`로 시작한다. |
+| 상태 원본 | Unity가 셀 상태와 로봇별 경로 상태/단계·상품 보유ID·인계ID·고장 사유를 읽어 POST한다. 서버 GET은 receivedAtUtc를 포함한 최신 수신본이며 명령으로 값을 추정해 바꾸지 않는다. 물리 소유권은 GrippableItem.Owner이고 별도 소유권을 만들지 않는다. 현재 DTO는 기본 요약이며 상세 TCP/관절 전체 전송은 포함하지 않는다. |
+| 명령/결과 의미 | 202/Pending은 접수·전달 대기다. LW-17에서 Start/Pause/Stop을 메인 스레드의 CellRunController.TryExecute로 최종 판정한 뒤 true/false와 거부 사유를 보고한다. Succeeded는 해당 운전 명령의 처리 성공이며 상품 분류/경로 전체 완료를 뜻하지 않는다. 외부 Resume/Reset·준비/상품 생성 명령은 현재 계약에 없다. |
+| 중복/권한 | 서버는 동일 셀·GUID·동작을 재접수하지 않는다. 클라이언트는 이미 처리한ID의 결과를 재전송하고 같은 명령을 재실행하지 않아야 한다. 실제 상태 전이/수동 충돌·보유 보존은 기존 컨트롤러·tracker/gripper 경로가 판단한다. 서버 Pending을 읽는 것만으로 제거/실행 완료되지 않는다. |
+| 이력/재시작 | 새 접수/최초 결과만 JSONL에 남기며 조회/상태 업로드는 기록하지 않는다. 기본 파일은 서버 ContentRoot의 Logs/events.jsonl이다. 이벤트는 파일, 상태/명령/중복 이력은 프로세스 메모리다. 파일을 명령 복원 저장소로 취급하지 않는다. |
+| 다음 작은 단위 | LW-17①은 Unity의 읽기 전용 기본 스냅샷을 약5Hz로 비동기 전송하고 서버에서 실제 값이 조회되는 것까지다. Unity 객체 읽기/반영은 메인 스레드에서 하고 중첩 요청을 막는다. 명령 폴링/실행·결과 재보고는 다음 단위로 분리한다. 오프라인 표시·오래된 명령/세션 보호·재연결은LW-18에서 다룬다. |
+
+### LW-17 ① 실제 Unity 기본 상태 비동기 전송 — 구현·집중 검증 완료(2026-11-22)
+
+- 범위/변경: CellStatePublisher와 메타를 추가하고 LineWatch 씬의 LineWatchCell에 컴포넌트1개를 연결했다. 셀 상태/고장 사유·SCARA/FANUC ID/기종/경로 상태/단계/실물 보유 상품ID·인계 상품ID를 기존 getter에서 읽는다. 물리 보유는 RobotGripper.HeldItem/GrippableItem.Owner를 대조하며 불일치가 보이면 전송을 보류하고 통신 진단에 남긴다. 상품/슬롯/FIFO/고장·소유권을 새로 정의하거나 변경하지 않는다.
+- 원인/해결 근거: 동기 HTTP나 요청 누적은 프레임/운전과 통신을 결합하므로 LateUpdate에서 스냅샷을 읽고 UnityWebRequest.SendWebRequest로 비동기 전송한다. 실제 시간0.2초 간격·최대1개 진행 요청·요청 제한2초로 두고 느린 응답 뒤 누적 요청을 몰아보내지 않는다. OnDisable은 진행 요청을 Abort/Dispose하며 셀 복구/재시작을 수행하지 않는다. 통신 실패는 LastError/응답 코드/성공·실패 횟수로만 보관하고 운전 고장으로 바꾸거나 콘솔에 반복 출력하지 않는다. 기존 Newtonsoft.Json3.2.2로 상품 없음의null을 보존했다. Unity/패키지 버전·FK/IK/관절·프리팹은 유지했다. 공식 근거는 [SendWebRequest](https://docs.unity3d.com/6000.3/Documentation/ScriptReference/Networking.UnityWebRequest.SendWebRequest.html)와 [timeout](https://docs.unity3d.com/6000.3/Documentation/ScriptReference/Networking.UnityWebRequest-timeout.html)이다.
+- 정상 집중 검증: Unity6000.3.21f1 컴파일 실패/오류0. 새 LineWatch Play와 자체 숨김 서버의 임의 로컬 포트에서 실제 상태를 전송했다. VerifyCellStatePublisher.Connected로 셀/두 로봇/빈 보유/인계/고장 필드와 서버 receivedAtUtc를 대조하고, 약2.1초 구간4.7500Hz·로컬 API Start 뒤 서버Running 반영·상품 기록/FIFO/슬롯/빈 집게 보유 보존·프레임 진행을 확인했다. 로봇 경로는실행하지 않았고 서버 명령 실행0회다.
+- 대표 중단 검증: 자체 서버PID와 시작시각을 대조해 종료한 뒤 Disconnected에서2초 제한의 Request timeout을 관찰했다. 셀Running/무고장·프레임 진행·상품 보존과 로컬 API Stop 성공, 컴포넌트 비활성화 후 진행 요청 정리를 확인했다. 실제 콘솔 오류0이며 검증 Play 종료/자동 틱 끔이다. 근거는 Tools/Verification/VerifyCellStatePublisher.cs와 로컬 Logs/LW17/state-publisher-connected.json, state-publisher-disconnected.json, 서버 로그다. 최초 정상 보고서의 receivedAtUtc 문자열은 검증 도구의 날짜 자동 파싱을 거쳐 출력됐으며, 이후 도구는 서버 ISO 문자열을 그대로 보존하도록 정리했다. 판정/실측값을 고쳐 쓰지 않았다.
+- 재현/역할: AI가 상태 전송 코드·씬 연결·API 검증/서버 수명 관리·문서를 수행했다. 사용자는 다음 단위를 요청했으며 직접 버튼/UI 확인을 보고한 것은 아니다. AI 버튼 클릭/콜백·UI 입력 주입0회다. 먼저 LineWatch Edit Mode에서 VerifyCellStatePublisher.Prepare, 새 Play에서 Connected의 serverUrl 인자에 실행 중인 전용 서버 주소를 전달한다. 전용 서버 종료 후 같은 Play에서 Disconnected를 실행하고 Play를 종료한다. Connected는 로컬Start, Disconnected는 로컬Stop과 전송 컴포넌트 비활성화를 수행하므로 사용자 운전 세션에 실행하지 않는다.
+- 한계/다음: 기본 요약 전송만 완료했다. 기종별 관절/TCP·상품 목적지/대기열 상세, 비영 보유/인계의 실제 전송 대조·명령 폴링/메인 스레드 실행·결과 재보고/클라이언트 중복 실행 방지는 후속이다. 오프라인 UI·최종 정상 통신시각·재접속/오래된 명령 보호·성능/빌드·지연 서버의 동시요청 계측은 이번 범위가 아니다. 통신 실패를 예측해 로컬 상태를 바꾸지 않으며 고장을 자동 해제하지 않는다. 다음은 LW-17② 외부 명령 조회/기존 컨트롤러 실행·중복 방지를 작은 단위로 연결한다. 사용자 runInBackground를 보존했고 커밋·푸시는 하지 않았다.
+
+### LW-17 ② 외부 명령 실행·중복 방지·결과 재보고 — 구현·집중 검증 완료(2026-11-23)
+
+- 범위/변경: CellCommandClient와 메타를 추가하고 LineWatchCell에 컴포넌트1개를 연결했다. CellStatePublisher의 서버 주소/셀ID를 공유하고 약0.2초 간격으로 Pending을 조회한다. 한 번에 요청1개·명령1건을 접수 순서대로 처리하며 응답 대기 중 프레임을 막지 않는다. Unity 메인 스레드의 LateUpdate에서 CellRunController.TryExecute(Start/Pause/Stop)를 호출해 기존 허용/고장/수동 충돌·상품 보존 규칙을 사용한다. Resume/Reset·준비·상품 생성은 외부 명령에 추가하지 않았다. 서버·상태 전송 코드·로봇 구동/FK/IK/관절·프리팹은 변경하지 않았다.
+- 원인/해결 근거: Unity 실행 뒤 결과 POST가 실패하면 서버는 같은 명령을 Pending으로 다시 전달한다. 실행 전에 서버주소/셀ID/명령GUID별 결과 보관 항목을 만들고 실행 결과/거부 사유를 저장해, 재전달에는 기존 결과만 POST한다. 같은ID의 다른 동작은 실행하지 않는다. 비활성화는 HTTP 요청만 Abort/Dispose하며 결과 캐시는 유지하므로 재활성화가 재실행/운전 초기화/고장 해제가 되지 않는다. 설정 주소/셀ID가 바뀌면 이전 진행 요청을 취소하고 서로 다른 대상의 결과를 혼용하지 않는다. 실제 실행이 예외로 끝나더라도 같은ID를 다시 실행하지 않고 오류 사유를 보고한다.
+- 집중 검증: Unity6000.3.21f1 컴파일 오류/실제 콘솔 오류0. VerifyCellCommandClient.Prepare 후 새 LineWatch Play와 자체 숨김 서버의 임의 로컬 포트에서 Run을 실행했다. 실제 상태 업로드 후 Start를 접수하고 전용 이벤트 파일 경로를 빈 디렉터리로 잠시 막아 결과 기록503/Pending을 유지했다. 같은 명령 재전달·접수 재전송·클라이언트 비활성화/재활성화에도 실행 판단1회/셀Running을 유지했고 파일 복원 후 원래 성공 결과를 보고했다. 이어 운전 중 새GUID Start는Rejected/“정지 상태에서만 시작할 수 있습니다.”, Pause는Paused, Stop은Stopped로 처리했다. 총4명령/실행 판단4회(허용3/거부1), 결과 재사용3회·이벤트8건·최종 서버Stopped 스냅샷·상품 기록/FIFO/슬롯/빈 집게 보유 보존·프레임 진행을 확인했다. 이는 실제 Unity 명령 실행이며 로봇 경로는0회다.
+- 근거/종료/역할: Tools/Verification/VerifyCellCommandClient.cs와 로컬 Logs/LW17/command-client.json, command-server-session.json·stdout/stderr·전용 JSONL을 남겼다. 이벤트 파일 임시 방해는finally에서 복원했고 자체 서버PID/시작시각을 대조해 종료했다. 검증 Play 종료/자동 틱 끔이다. 사용자는 다음 단위를 요청했고 AI가 통신 코드·씬 연결·API 검증·문서를 수행했다. AI 버튼 클릭/콜백·UI입력 주입0회이며 사용자 직접 외부 조작 확인은 미보고다. 기존 상태 전송 전체 검증/100개/전체 회귀·메타/일괄 해시는 반복하지 않았다.
+- 재현/한계/다음: Prepare는 깨끗한 LineWatch Edit Mode에서 실행한다. Run(serverUrl,eventFile)은 새 Play에서 전용 서버 주소와 Logs/LW17 안의 해당 서버 전용 JSONL 절대경로를 인자로 받으며 운전 상태를 바꾸고 일시적으로 전용 파일 경로를 막으므로 사용자 운전 세션에 실행하지 않는다. 검증 후 자체 서버와 Play를 종료한다. Succeeded는 운전 명령 처리 성공이며 상품 분류 전체 완료가 아니다. 캐시는 컴포넌트 생존/같은Play 동안의 메모리 기록이고 파일 영속화·Unity/서버 재시작 세션·오래된 명령 보호·다중 클라이언트 동시 실행은 보장하지 않는다. 비영 보유/실제 경로 중 외부 중단·네트워크 단절 UI/재연결/지연 계측은 이번에 재현하지 않았다. LW-17 전체는 아직 미완료이며 다음은③ 기종별 축/TCP·상품 목적지/대기 상태 상세 전송이다. 사용자 runInBackground와 기존 변경을 보존했고 커밋·푸시는 하지 않았다.
+
+### LW-17 ③-a 기종별 관절·TCP 상세 전송 — 구현·집중 검증 완료(2026-11-23)
+
+- 범위/변경: CellStatePublisher의 로봇별 kinematics와 서버 RobotSnapshot의 선택적 계약을 확장했다. 기존 기본 상태 payload는 kinematics를 생략할 수 있다. 기존 관제와 같은 ScaraJointLab/FanucJointLab.TryReadFkDiagnostics 및 축 getter를 재사용하며 FK/IK·모터·관절 제한·프리팹/씬/패키지는 이번에 변경하지 않았다. 상품 상세는 다음 단위다.
+- 계약/해결 근거: joints는 SCARA Q1/Q2/D3/Q4 또는 FANUC J1~J6 순서이며 id/unit/current/target을 담는다. 회전축은deg, D3는m이고 target은저장된 목표이지 도달 보장이 아니다. tcp.frame은RobotFrame, positionMetres는{x,y,z}이며 SCARA는yawDegrees만, FANUC는rotationQuaternion의{x,y,z,w}만 보낸다. Unity Vector/Quaternion 객체를 통째로 직렬화하지 않고 숫자 DTO로 분리해 좌표계·단위를 명시했다. 읽기 실패 시 kinematics.error만 보내고 joints/tcp는null이며 정상0으로 위장하지 않는다. 서버는 축 수/ID/순서/단위, 누락/비유한 숫자, 방향 표현/단위 quaternion을 검사하고 잘못된 요청은400으로 거부해 최신 수신본을 보존한다. 서버는 보고값을 검증/보관할 뿐 로봇을 구동하거나 FK를 대신 계산하지 않는다.
+- 집중 검증/근거: 고정SDK11.0.100 서버 빌드 경고/오류0, Unity6000.3.21f1 컴파일/실제 콘솔 오류0. VerifyCellStatePublisher.Kinematics(serverUrl)를 새 LineWatch Play와 자체 숨김 서버의 임의 로컬 포트에서 실행해 SCARA4/FANUC6축의ID/단위·현재/목표20개 수치, 두TCP 위치, SCARA 수평각과 FANUC quaternion4성분을 실제 getter와 대조했다. 업로드만 잠시 비활성화한 뒤 D3 단위를mm로 바꾼 대표 요청1건이400이고 직전 스냅샷/수신시각이 동일함을 확인했다. finally에서 업로드를 다시 활성화했고 셀Stopped/무고장·상품 기록/FIFO/슬롯/빈 집게 보유·프레임 진행이 보존됐다. 근거는 Tools/Verification/VerifyCellStatePublisher.cs와 로컬 Logs/LW17/state-publisher-kinematics.json 및kinematics-server 로그다. 자체 서버PID/시작시각을 확인해 종료했고 Play 종료/자동 틱 끔이다.
+- 역할/한계/다음: 사용자는 다음 단위를 요청했고 AI가 DTO·서버 검증·읽기 전용 전송·API 시험·문서를 수행했다. 직접 버튼/콜백·UI입력 주입0회이며 사용자 직접 확인은 미보고다. 두 기종의 현재 정지 자세에서 대조했고 로봇 경로0회다. 움직이는 자세 전체/진단 실패/모든 잘못된 필드/성능·빌드는 이번에 재현하지 않았다. 앞 단계 명령·통신 실패·전체 회귀/100개/메타/일괄 해시는 반복하지 않았다. 기존 검증 기록을 재사용하며 LW-17 전체는 아직 미완료다. 다음은③-b 상품 목적지/대기 상태 상세 전송이고 사용자 runInBackground를 보존했다. 커밋·푸시는 하지 않았다.
+
+### LW-17 ③-b 상품 목적지·FIFO·실물 대조 상세 전송 — 구현·집중 검증 완료(2026-11-23)
+
+- 범위/변경: CellStatePublisher의 products와 서버 ProductStateSnapshot 계약을 추가했다. records는 CellProductTracker.Snapshot의 누적 추적 기록(ID·목적지A/B·논리 위치·LostFrom/LossReason)이며 현재 시나리오 실적 집계로 해석하지 않는다. waitingIds는 WaitingSnapshot의 현재 FIFO 순서를 그대로 보내고 input/scara/handoff/fanucProductId로 단일 점유를 구분한다. 내부 ProductFlow를 외부에서 변경하지 않았고 서버는 보고값을 보관/검증할 뿐 상품을 이동·복구하지 않는다.
+- 미확정/고장 근거: 기존 TryCheckPhysicalState 읽기 API로 physicalStateMatches/error/mismatchProductId를 보내며 trackerFaulted/reason/productId의 고장 기록과 분리한다. 실물이 맞지 않아도 기록상의Input/Scara 등을Lost나정상 잔류로 고쳐 쓰지 않는다. ①의 Owner 불일치 시 전체 전송 보류를 이번 상세 계약에 맞게 변경해 미확정 사유를 서버에 전달하며, 로봇 heldProductId는 실제 HeldItem.Owner가 해당 집게일 때만 보낸다. 논리 보유 슬롯은 추적기의 보고값으로 별도 유지하고 물리 권한은 GrippableItem.Owner만 사용한다. 실물 대조가 다시true여도 고장 해제/복구/상태 초기화는 수행하지 않는다.
+- 서버 계약: products 생략은 기존 기본 payload와 호환한다. 포함 시 상품 ID 중복·목적지/위치·출력 목적지·명시 손실의 원래 위치/사유, FIFO의 중복/누락/Waiting 대응, 슬롯의단일점유/기록 대응과 기본 인계ID 일치를 확인한다. 실물 불일치는 사유가 필요하며 실물 일치+기존고장 조합을 허용한다. 서버는 FIFO의 보고 순서를 정렬/변경하지 않으며 실제 실물 권한·시간상 올바른순서를 독립적으로 증명하지 않는다. 잘못된 요청은400으로 거부해 직전 스냅샷/수신시각을 보존한다.
+- 집중 결과/근거: 고정SDK11.0.100 서버 빌드 경고/오류0, Unity6000.3.21f1 컴파일/실제 콘솔 오류0. 새 LineWatch Play·자체 숨김 서버의 임의 로컬 포트에서 VerifyCellStatePublisher.ProductDetails(serverUrl)를 실행했다. 기본A/투입P-000001과 실제 추가B(FIFO-Z-B)→A(FIFO-A-A)의 총3상품을 tracker.TryRegister로 구성해 목적지/위치/손실필드/슬롯/FIFO와 무고장/실물일치를 서버와 대조했다. 업로드를 잠시 비활성화하고 대기ID를 중복시킨 요청1건이400/직전 수신본 보존임을 확인한 뒤finally에서 다시 활성화했다.
+- 대표 실물 중단: 투입 실물만0.25m 위로 이동해 기존 추적기/셀 고장을 관찰했다. 서버에는 physicalStateMatches=false와P-000001/불일치 사유가 전달됐다. finally에서 원래 Rigidbody 위치/회전을 복원한 뒤 현재 실물 일치true·추적기/셀Faulted와 최초 고장 사유 유지·동일 논리 기록/FIFO/슬롯·프레임 진행을 확인했다. 로봇 경로0회이며 Reset/자동 복구는 실행하지 않았다. 근거는 Tools/Verification/VerifyCellStatePublisher.cs와 로컬 Logs/LW17/state-publisher-products.json 및products-server 로그다. 자체 서버PID/시작시각 대조 후 종료했고 Play 종료/자동 틱 끔이다.
+- 역할/한계/다음: 사용자는 다음 단위를 요청했고 AI가 읽기 전용 전송·서버 계약/검증·API 시험·문서를 수행했다. AI 버튼 클릭/콜백·UI입력 주입0회이며 사용자 직접 외부 조작 확인은 미보고다. 이번 실물 시험은 위치 불일치1건이고 보유 불일치·명시 손실/완료/제거·비영 로봇 보유·모든 유효/무효 조합·100개/성능/빌드는 재현하지 않았다. 누적 기록을 매번 보내므로 큰 이력의 대역폭/GC 비용은 미측정이다. 기존 관절/TCP·명령/네트워크 실패·전체 회귀/메타/일괄 해시는 반복하지 않았다. 다음은④ LW-17 최종 정리/LW-18 인계이며 LW-17 전체 체크는 아직 보류한다. Unity/패키지·씬/프리팹·FK/IK/관절·사용자 runInBackground를 유지했고 커밋·푸시는 하지 않았다.
+
+### LW-17 ④ 최종 정리·LW-16/17 선별 커밋 — 완료(2026-11-23)
+
+- 완료 판단/변경: LW-16의 별도 HTTP/JSON 서버와 LW-17의 실제 Unity 상태/명령 연동을 완료로 정리했다. LW-17 전체와④를[x]로 맞추고 현재 요약·다음 단계·인수인계를 갱신했다. 실행 코드는 이번 최종 정리에서 수정하지 않았다. 서버 상태 수신/명령 접수/결과 기록과 Unity 메인 스레드 운전 판단의 역할을 유지한다. 202/Pending은전달 대기이고 Succeeded는해당운전명령의처리성공이며 상품/경로 전체 완료가 아니다.
+- 기존 근거 재사용: Logs/LW16의state-api/commands-api/events-api와 Logs/LW17의state-publisher-connected/disconnected, command-client, state-publisher-kinematics/products, 합계8개JSON 보고서의passed=true를 읽었다. 실제 Unity 상태 약4.75Hz·서버 중단 시 로컬Stop/무고장·외부4명령(허용3/거부1)/실행판단4회/결과재사용3회/이벤트8건·양기종10축현재/목표20값/두TCP·실제3상품/B→A FIFO/대표400·실물위치불일치 전송/복원 후 고장 유지가 완료 근거다. 앞 단계 빌드/컴파일/실제콘솔오류0과 서버/Play 종료·자동틱끔 기록을 재사용하며 이번에 재실행했다고 주장하지 않는다. 새 전체회귀/100개/메타/일괄해시검사는 하지 않았다.
+- 커밋 요청/범위: 사용자의 “정리하고 커밋해줘” 요청에 따라 .gitignore, LineWatch 씬의 전송/명령 컴포넌트 연결, CellStatePublisher/CellCommandClient와 각메타, 별도Server 소스/프로젝트/SDK고정, 검증도구3개, README/워크플랜을 함께 선별한다. 이전 LW-15 커밋은79ad263이다. 사용자 ProjectSettings/ProjectSettings.asset의runInBackground=1은커밋에서 제외하고 작업트리에 유지한다. 캐시/bin/obj/런타임로그는 포함하지 않으며 푸시는 요청받지 않아 하지 않는다.
+- 역할/완료 한계: 사용자는 최종 정리/커밋을 요청했고 AI가 기존 근거 대조·문서·선별 Git 작업을 수행한다. 사용자 직접 외부 조작/독립 코드리뷰를 확인한 것으로 쓰지 않는다. AI 직접버튼/콜백·UI입력주입0회다. 외부 명령 시험은 준비된 로봇 경로 없이 셀상태를 전이한 범위이고 비영보유/실제경로중 외부중단·모든 오류 조합·재시작·다중클라이언트·실행빌드/성능은 추가검증 범위다. 로컬 로그가 없는 새환경에서는 이기록과 새실행을 구분한다.
+- LW-18 인계: 현재 HTTP요청은비동기/최대1개진행/2초제한이고 통신오류가로컬 운전고장/초기화를 일으키지 않는다. 서버상태/명령과 클라이언트 중복기록은메모리이며 이벤트JSONL은명령복원저장소가아니다. 서버/Unity재시작의세션동일성·오래된Pending거부·지연스냅샷보호는아직없다. 현재재연결은조회가다시성공하면Pending을처리할수있으므로 오래된명령을실행하지않는보호를완료한것으로설명하지않는다. LW-18에서연결상태/마지막정상시각·서버종료/복구·시간초과·오래된명령/데이터정책을작은단위로구현한다. 통신/복원성공이IsFaulted를자동해제하거나상품/ID/슬롯/FIFO를초기화하지않는원칙을유지한다.
 
 ## 새 대화에서 이어가기
 

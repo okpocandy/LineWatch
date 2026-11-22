@@ -567,6 +567,8 @@ GameObject:
   - component: {fileID: 247819124}
   - component: {fileID: 247819126}
   - component: {fileID: 247819127}
+  - component: {fileID: 247819128}
+  - component: {fileID: 247819129}
   m_Layer: 0
   m_Name: LineWatchCell
   m_TagString: Untagged
@@ -659,6 +661,32 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0b895ff677a461f4aa904e1a0c0cc0ff, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LineWatch.CellRunController
+--- !u!114 &247819128
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 247819123}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 360ed4fe80ef44a7af3464cb38a34afd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LineWatch.CellStatePublisher
+  serverUrl: http://127.0.0.1:5080
+  cellId: LineWatchCell
+--- !u!114 &247819129
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 247819123}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f7d61445e0d457da3a7845d981da937, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LineWatch.CellCommandClient
 --- !u!1 &278504896
 GameObject:
   m_ObjectHideFlags: 0
