@@ -42,12 +42,13 @@ public static class VerifyCellCommandClient
         settings.FindProperty("serverUrl").stringValue = serverUrl;
         settings.ApplyModifiedPropertiesWithoutUndo();
         int uploads = publisher.SuccessfulPosts, frame = Time.frameCount;
-        await Until(() => publisher.SuccessfulPosts > uploads, "State fixture not received.");
+        await Until(() => publisher.SuccessfulPosts > uploads && publisher.CommandsReady, "State fixture not received.");
         string path = serverUrl + "/api/cells/" + publisher.CellId;
         string products = Products(tracker, layout);
 
         Guid startId = Guid.NewGuid();
-        string startJson = JsonConvert.SerializeObject(new { commandId = startId, action = "Start" });
+        string startJson = JsonConvert.SerializeObject(new { commandId = startId, action = "Start",
+            serverInstanceId = publisher.ServerInstanceId, sessionId = publisher.CommandSessionId });
         var accepted = await Send("POST", path + "/commands", startJson);
         Require(accepted.code == 202 && (string)accepted.body["status"] == "Pending", "Missing Pending receipt.");
         // Force report failure only after the receipt exists and before Unity reads it.
@@ -103,7 +104,9 @@ public static class VerifyCellCommandClient
     private static async Task<JToken> Submit(string path, string action)
     {
         Guid id = Guid.NewGuid();
-        var receipt = await Send("POST", path + "/commands", JsonConvert.SerializeObject(new { commandId = id, action }));
+        var context = await Send("GET", path + "/state");
+        var receipt = await Send("POST", path + "/commands", JsonConvert.SerializeObject(new { commandId = id, action,
+            serverInstanceId = (string)context.body["serverInstanceId"], sessionId = (string)context.body["snapshot"]["sessionId"] }));
         Require(receipt.code == 202, "Command not accepted: " + action);
         return await Terminal(path, id);
     }

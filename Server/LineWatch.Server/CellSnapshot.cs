@@ -1,11 +1,16 @@
+using System.Text.Json.Serialization;
+
 namespace LineWatch.Server;
 
 // Reported Unity data only. The server does not infer physical ownership or run state.
 public sealed record CellSnapshot(string? State, RobotSnapshot[]? Robots, string? HandoffProductId = null, string? FaultReason = null,
-    ProductStateSnapshot? Products = null)
+    ProductStateSnapshot? Products = null, Guid? SessionId = null, Guid? ExpectedServerInstanceId = null, long? ExpectedRevision = null)
 {
     public string? Validate()
     {
+        if (ExpectedServerInstanceId is null || ExpectedServerInstanceId == Guid.Empty || ExpectedRevision is null or < 0)
+            return "직전 상태 조회의 서버 실행 ID와 버전 번호가 필요합니다.";
+        if (SessionId == Guid.Empty) return "비어 있지 않은 연결 세션 ID가 필요합니다.";
         if (State is not ("Stopped" or "Running" or "Paused" or "Faulted"))
             return "셀 상태는 Stopped/Running/Paused/Faulted 중 하나여야 합니다.";
         if (Robots is not { Length: 2 } || Robots.Any(r => r is null))
@@ -62,4 +67,5 @@ public sealed record PositionSnapshot(double? X, double? Y, double? Z);
 public sealed record RotationSnapshot(double? X, double? Y, double? Z, double? W);
 public sealed record TcpSnapshot(string? Frame, PositionSnapshot? PositionMetres, double? YawDegrees = null,
     RotationSnapshot? RotationQuaternion = null);
-public sealed record ReceivedCellState(string CellId, DateTimeOffset ReceivedAtUtc, CellSnapshot Snapshot);
+public sealed record ReceivedCellState(string CellId, DateTimeOffset ReceivedAtUtc, CellSnapshot Snapshot, Guid ServerInstanceId, long Revision,
+    [property: JsonIgnore] long ReceivedTimestamp);

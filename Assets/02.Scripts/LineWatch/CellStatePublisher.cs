@@ -13,6 +13,8 @@ namespace LineWatch
     [RequireComponent(typeof(CellRunController), typeof(CellProductTracker))]
     public sealed class CellStatePublisher : MonoBehaviour
     {
+        public enum LinkState { Disabled, Connecting, Online, Offline }
+        public const double StateStaleAfterSeconds = 5;
         [SerializeField] private string serverUrl = "http://127.0.0.1:5080";
         [SerializeField] private string cellId = "LineWatchCell";
         private const double IntervalSeconds = .2;
@@ -24,6 +26,13 @@ namespace LineWatch
         private RobotGripper scaraGripper, fanucGripper;
         private UnityWebRequest request;
         private double nextSendAt;
+        private double lastSuccessAt;
+        private string observedEndpoint;
+        private LinkState linkState = LinkState.Connecting;
+        private Guid commandSessionId, requestSessionId;
+        private bool commandSessionConfirmed;
+        private bool hasWriteContext, probing;
+        private long expectedRevision, requestRevision;
 
         public string ServerUrl => serverUrl;
         public string CellId => cellId;
@@ -32,9 +41,18 @@ namespace LineWatch
         public int FailedPosts { get; private set; }
         public long LastResponseCode { get; private set; }
         public string LastError { get; private set; }
+        public LinkState ConnectionState => !Application.isPlaying || !isActiveAndEnabled ? LinkState.Disabled : linkState;
+        public DateTime? LastSuccessUtc { get; private set; }
+        public Guid CommandSessionId => commandSessionId;
+        public Guid ServerInstanceId { get; private set; }
+        public long? LastAcknowledgedRevision { get; private set; }
+        public bool CommandsReady => isActiveAndEnabled && ConnectionState == LinkState.Online && commandSessionConfirmed;
+        public double? SecondsSinceLastSuccess => LastSuccessUtc.HasValue ? Math.Max(0, Time.realtimeSinceStartupAsDouble - lastSuccessAt) : (double?)null;
+        public bool? IsLastAcknowledgedStateStale => SecondsSinceLastSuccess is double age ? age >= StateStaleAfterSeconds : (bool?)null;
 
         private void Awake()
         {
+            commandSessionId = Guid.NewGuid();
             cell = GetComponent<CellRunController>(); tracker = GetComponent<CellProductTracker>();
             layout = GetComponent<LineWatchCellLayout>();
             if (layout == null) return;
@@ -50,31 +68,55 @@ namespace LineWatch
             }
         }
 
-        private void OnEnable() => nextSendAt = 0;
+        private void OnEnable() { nextSendAt = 0; linkState = LinkState.Connecting; }
 
         private void LateUpdate()
         {
+            string endpoint = serverUrl + "\n" + cellId;
+            if (observedEndpoint != endpoint)
+            {
+                DisposeRequest(); observedEndpoint = endpoint; nextSendAt = 0;
+                InvalidateCommandSession(); ServerInstanceId = Guid.Empty;
+                hasWriteContext = false; LastAcknowledgedRevision = null;
+                LastSuccessUtc = null; LastResponseCode = 0; LastError = null; linkState = LinkState.Connecting;
+            }
             if (request != null)
             {
                 if (!request.isDone) return;
                 LastResponseCode = request.responseCode;
-                if (request.result == UnityWebRequest.Result.Success)
-                { SuccessfulPosts++; LastError = null; }
-                else { FailedPosts++; LastError = request.error; }
+                if (probing && (request.result == UnityWebRequest.Result.Success || request.responseCode == 404) && AcceptWriteContext(request.downloadHandler.text))
+                { linkState = LinkState.Connecting; LastError = null; }
+                else if (!probing && request.result == UnityWebRequest.Result.Success && AcceptSessionReceipt(request.downloadHandler.text))
+                {
+                    SuccessfulPosts++; LastError = null; linkState = LinkState.Online;
+                    LastSuccessUtc = DateTime.UtcNow; lastSuccessAt = Time.realtimeSinceStartupAsDouble;
+                }
+                else
+                {
+                    FailedPosts++; LastError = request.error ?? LastError; linkState = LinkState.Offline;
+                    hasWriteContext = false;
+                    InvalidateCommandSession();
+                }
                 request.Dispose(); request = null;
             }
             double now = Time.realtimeSinceStartupAsDouble;
             if (now < nextSendAt) return;
             nextSendAt = now + IntervalSeconds; // No backlog or overlapping requests after a slow response.
-            if (!TryCapture(out var snapshot, out var error)) { LastError = error; return; }
             if (!Uri.TryCreate(serverUrl, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != "http" && uri.Scheme != "https") ||
                 string.IsNullOrWhiteSpace(cellId) || cellId != cellId.Trim())
-            { LastError = "서버 HTTP 주소와 셀 ID를 확인하세요."; return; }
+            { LastError = "서버 HTTP 주소와 셀 ID를 확인하세요."; linkState = LinkState.Offline; InvalidateCommandSession(); return; }
             try
             {
-                request = new UnityWebRequest(serverUrl.TrimEnd('/') + "/api/cells/" + Uri.EscapeDataString(cellId) + "/state", "POST");
-                request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(snapshot)));
+                probing = !hasWriteContext;
+                request = new UnityWebRequest(serverUrl.TrimEnd('/') + "/api/cells/" + Uri.EscapeDataString(cellId) + "/state", probing ? "GET" : "POST");
+                if (!probing)
+                {
+                    if (!TryCapture(out var snapshot, out var error))
+                    { DisposeRequest(); LastError = error; linkState = LinkState.Offline; InvalidateCommandSession(); return; }
+                    requestSessionId = snapshot.sessionId; requestRevision = expectedRevision;
+                    request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(snapshot)));
+                }
                 request.downloadHandler = new DownloadHandlerBuffer();
                 request.timeout = TimeoutSeconds;
                 request.SetRequestHeader("Content-Type", "application/json");
@@ -83,6 +125,9 @@ namespace LineWatch
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
                 FailedPosts++; LastResponseCode = 0; LastError = ex.Message;
+                linkState = LinkState.Offline;
+                hasWriteContext = false;
+                InvalidateCommandSession();
                 DisposeRequest();
             }
         }
@@ -97,6 +142,8 @@ namespace LineWatch
             {
                 state = cell.State.ToString(), faultReason = cell.FaultReason,
                 handoffProductId = tracker.HandoffProductId,
+                sessionId = commandSessionId,
+                expectedServerInstanceId = ServerInstanceId, expectedRevision = expectedRevision,
                 products = ReadProducts(),
                 robots = new[]
                 {
@@ -156,7 +203,45 @@ namespace LineWatch
             => new JointSnapshot { id = id, unit = unit, current = current, target = target };
         private static PositionSnapshot Position(Vector3 p) => new PositionSnapshot { x = p.x, y = p.y, z = p.z };
 
-        private void OnDisable() => DisposeRequest();
+        internal void InvalidateCommandSession()
+        { commandSessionId = Guid.NewGuid(); commandSessionConfirmed = false; }
+
+        private bool AcceptWriteContext(string json)
+        {
+            try
+            {
+                var receipt = JsonConvert.DeserializeObject<SessionReceipt>(json);
+                if (receipt == null || receipt.ServerInstanceId == Guid.Empty || !receipt.Revision.HasValue || receipt.Revision < 0)
+                { LastError = "상태 조회의 서버·버전을 확인하세요."; return false; }
+                if (ServerInstanceId != Guid.Empty && ServerInstanceId != receipt.ServerInstanceId) InvalidateCommandSession();
+                ServerInstanceId = receipt.ServerInstanceId; expectedRevision = receipt.Revision.Value; hasWriteContext = true;
+                return true;
+            }
+            catch (JsonException ex) { LastError = "상태 버전 조회 오류: " + ex.Message; return false; }
+        }
+
+        private bool AcceptSessionReceipt(string json)
+        {
+            try
+            {
+                var receipt = JsonConvert.DeserializeObject<SessionReceipt>(json);
+                if (receipt == null || receipt.ServerInstanceId != ServerInstanceId || receipt.Revision != requestRevision + 1 ||
+                    receipt.Snapshot == null || receipt.Snapshot.SessionId != requestSessionId)
+                { LastError = "상태 응답의 서버·연결 세션을 확인하세요."; return false; }
+                if (ServerInstanceId != Guid.Empty && ServerInstanceId != receipt.ServerInstanceId) InvalidateCommandSession();
+                ServerInstanceId = receipt.ServerInstanceId;
+                expectedRevision = receipt.Revision.Value; LastAcknowledgedRevision = expectedRevision;
+                commandSessionConfirmed = receipt.Snapshot.SessionId == commandSessionId;
+                return true;
+            }
+            catch (JsonException ex) { LastError = "상태 세션 응답 오류: " + ex.Message; return false; }
+        }
+
+        private sealed class SessionReceipt
+        { public Guid ServerInstanceId { get; set; } public long? Revision { get; set; } public SessionEcho Snapshot { get; set; } }
+        private sealed class SessionEcho
+        { public Guid SessionId { get; set; } }
+        private void OnDisable() { DisposeRequest(); InvalidateCommandSession(); hasWriteContext = false; }
         private void DisposeRequest()
         {
             if (request == null) return;
@@ -165,7 +250,11 @@ namespace LineWatch
 
         [Serializable]
         private sealed class Snapshot
-        { public string state, handoffProductId, faultReason; public RobotSnapshot[] robots; public ProductStateSnapshot products; }
+        {
+            public string state, handoffProductId, faultReason;
+            public RobotSnapshot[] robots; public ProductStateSnapshot products;
+            public Guid sessionId, expectedServerInstanceId; public long expectedRevision;
+        }
         [Serializable]
         private sealed class ProductSnapshot
         { public string id, destination, location, lostFrom, lossReason; }

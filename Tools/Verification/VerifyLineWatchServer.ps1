@@ -15,12 +15,35 @@ $taskClient = [Net.Http.HttpClient]::new()
 $taskClient.Timeout = [TimeSpan]::FromSeconds(5)
 function Assert-Result([bool]$valid, [string]$message) { if (-not $valid) { throw $message } }
 function New-CellSnapshot {
-    return @{ state = 'Stopped'; robots = @(
+    return @{ state = 'Stopped'; sessionId = [Guid]::NewGuid().ToString('D'); robots = @(
         @{ id = 'SCARA-01'; kind = 'SCARA'; state = 'Idle'; step = '대기'; heldProductId = $null },
         @{ id = 'FANUC-01'; kind = 'FANUC'; state = 'Idle'; step = '대기'; heldProductId = $null }
     ); handoffProductId = $null; faultReason = $null }
 }
 function Send-Request([string]$method, [string]$path, [string]$json = '') {
+    if ($method -eq 'POST' -and $path.EndsWith('/state')) {
+        $taskStatePayload = $null
+        try { $taskStatePayload = $json | ConvertFrom-Json } catch { } # Preserve the deliberate malformed-JSON case.
+        if ($null -ne $taskStatePayload -and -not $taskStatePayload.PSObject.Properties['expectedRevision']) {
+            $taskWriteContext = (Send-Request 'GET' $path).body | ConvertFrom-Json
+            $taskStatePayload | Add-Member -NotePropertyName expectedServerInstanceId -NotePropertyValue $taskWriteContext.serverInstanceId
+            $taskStatePayload | Add-Member -NotePropertyName expectedRevision -NotePropertyValue $taskWriteContext.revision
+            $json = $taskStatePayload | ConvertTo-Json -Depth 12 -Compress
+        }
+    }
+    # Bind fixture requests to this server/cell session; retry bodies keep the same fixture session.
+    if ($method -eq 'POST' -and ($path.EndsWith('/commands') -or $path.EndsWith('/result'))) {
+        $taskPayload = $json | ConvertFrom-Json
+        if (-not $taskPayload.PSObject.Properties['serverInstanceId']) {
+            $taskPayload | Add-Member -NotePropertyName serverInstanceId -NotePropertyValue $taskServerId
+        }
+        if ($path.EndsWith('/commands') -and -not $taskPayload.PSObject.Properties['sessionId']) {
+            $taskContext = Send-Request 'GET' ($path.Substring(0, $path.Length - '/commands'.Length) + '/state')
+            $taskSessionId = if ($taskContext.status -eq 200) { ($taskContext.body | ConvertFrom-Json).snapshot.sessionId } else { [Guid]::NewGuid().ToString('D') }
+            $taskPayload | Add-Member -NotePropertyName sessionId -NotePropertyValue $taskSessionId
+        }
+        $json = $taskPayload | ConvertTo-Json -Depth 8 -Compress
+    }
     $taskRequest = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::new($method), "$taskBase$path")
     if ($method -eq 'POST') { $taskRequest.Content = [Net.Http.StringContent]::new($json, [Text.Encoding]::UTF8, 'application/json') }
     $taskResponse = $null
@@ -48,6 +71,7 @@ try {
         if ($null -eq $taskBase) { Start-Sleep -Milliseconds 50 }
     }
     $taskHealth = Send-Request 'GET' '/health'
+    $taskServerId = ($taskHealth.body | ConvertFrom-Json).serverInstanceId
     Assert-Result ($taskHealth.status -eq 200 -and ($taskHealth.body | ConvertFrom-Json).status -eq 'ok') 'Health check failed.'
     $taskSnapshot = New-CellSnapshot
     if ($Mode -eq 'State') {
@@ -145,8 +169,11 @@ try {
         $taskPoll1 = Send-Request 'GET' '/api/cells/LineWatchCell/commands/pending'
         $taskPoll2 = Send-Request 'GET' '/api/cells/LineWatchCell/commands/pending'
         $taskPending = @($taskPoll1.body | ConvertFrom-Json)
+        $taskPendingAgain = @($taskPoll2.body | ConvertFrom-Json)
         Assert-Result ($taskDuplicate.status -eq 200 -and $taskDuplicate.body -eq $taskCreated.body -and $taskConflict.status -eq 409 -and
-            $taskPending.Count -eq 1 -and $taskPoll1.body -eq $taskPoll2.body -and $taskPending[0].commandId -eq $taskId) 'Duplicate/conflict/poll altered delivery.'
+            $taskPending.Count -eq 1 -and $taskPendingAgain.Count -eq 1 -and $taskPendingAgain[0].commandId -eq $taskId -and
+            $taskPendingAgain[0].sequence -eq $taskPending[0].sequence -and $taskPendingAgain[0].status -eq 'Pending' -and
+            $taskPendingAgain[0].remainingSeconds -le $taskPending[0].remainingSeconds -and $taskPending[0].commandId -eq $taskId) 'Duplicate/conflict/poll altered delivery.'
         $taskMissing = Send-Request 'GET' "/api/cells/LineWatchCell/commands/$([Guid]::NewGuid())"
         Assert-Result ($taskMissing.status -eq 404) 'Unknown command lookup did not return 404.'
         # Fixture result reports are not a Unity execution test.

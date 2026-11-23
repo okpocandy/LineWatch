@@ -44,6 +44,9 @@ namespace LineWatch.Editor
             root.Add(new ObjectField("셀 운전 관리자") { name = "cell-run-controller", value = cell, objectType = typeof(CellRunController), allowSceneObjects = true });
             root.Q<ObjectField>().SetEnabled(false);
             var state = new Label { name = "cell-run-state" };
+            var connection = new Label { name = "cell-run-server-connection" };
+            var connectionHistory = new Label { name = "cell-run-server-history" };
+            var publisher = cell.GetComponent<CellStatePublisher>();
             var owner = new Label { name = "cell-run-owner" };
             var automaticState = new Label { name = "cell-run-automatic-transfer" };
             var progress = new Label { name = "cell-run-progress" };
@@ -51,7 +54,7 @@ namespace LineWatch.Editor
             var scaraState = new Label { name = "cell-run-scara" };
             var fanucState = new Label { name = "cell-run-fanuc" };
             var products = new Label { name = "cell-run-products" };
-            foreach (var label in new[] { state, owner, automaticState, progress, handoff, scaraState, fanucState, products })
+            foreach (var label in new[] { state, connection, connectionHistory, owner, automaticState, progress, handoff, scaraState, fanucState, products })
             { label.style.whiteSpace = WhiteSpace.Normal; label.style.marginTop = 6; root.Add(label); }
             var mode = new HelpBox("", HelpBoxMessageType.Info) { name = "cell-run-mode" }; root.Add(mode);
             var fault = new HelpBox("", HelpBoxMessageType.Warning) { name = "cell-run-fault" }; root.Add(fault);
@@ -150,6 +153,7 @@ namespace LineWatch.Editor
                     handoff.text = "인계 슬롯: 관리자 없음 · 확인 불가";
                     fanucTransferPreview = null; fanucTransferTarget.text = "인계 상품 확인 불가";
                     state.text = "셀 상태: 관리자 없음 · 조작 차단"; owner.text = "명령 권한: 확인 불가";
+                    connection.text = "서버 상태 전송: 관리자 없음"; connectionHistory.text = "마지막 정상 전송: 확인 불가";
                     scaraState.text = "SCARA: 관리자 없음 · 상태 확인 불가"; fanucState.text = "FANUC: 관리자 없음 · 상태 확인 불가";
                     products.text = "상품 추적: 별도 관리자와 실제 보유를 확인하세요.";
                     mode.text = "관리자 소실 후 개별 명령을 허용하지 않습니다.";
@@ -158,6 +162,18 @@ namespace LineWatch.Editor
                 }
                 bool playing = Application.isPlaying;
                 state.text = playing ? "셀 상태: " + cell.State : "셀 상태: Play 대기";
+                connection.text = "서버 상태 전송: " + (!playing ? "Play 대기" : publisher == null ? "연결 없음" :
+                    !publisher.isActiveAndEnabled ? "비활성" : EditorApplication.isPaused ? "Editor 일시정지" :
+                    publisher.ConnectionState == CellStatePublisher.LinkState.Online ? "연결됨" :
+                    publisher.ConnectionState == CellStatePublisher.LinkState.Offline ? "오프라인 / 전송 실패" : "전송 대기");
+                connection.tooltip = publisher != null ? publisher.ServerUrl : "";
+                connectionHistory.text = !playing || publisher == null || !publisher.LastSuccessUtc.HasValue
+                    ? "마지막 정상 전송: 없음"
+                    : "마지막 정상 전송: " + publisher.LastSuccessUtc.Value.ToString("yyyy-MM-dd HH:mm:ss") + " UTC · " + publisher.SecondsSinceLastSuccess.Value.ToString("F1") + "초 전";
+                if (playing && publisher != null && publisher.IsLastAcknowledgedStateStale.HasValue)
+                    connectionHistory.text += publisher.IsLastAcknowledgedStateStale.Value ? " · 오래됨 (5초 이상 갱신 확인 없음)" : " · 최근 확인 (5초 미만)";
+                if (playing && publisher != null && publisher.ConnectionState == CellStatePublisher.LinkState.Offline && !string.IsNullOrEmpty(publisher.LastError))
+                    connectionHistory.text += "\n최근 전송 오류: " + publisher.LastError;
                 progress.text = !playing || cell.ProgressKind == CellRunController.AutomaticProgressKind.None ? "진행 시간: 자동 운전 시작 후 표시"
                     : (cell.ProgressKind == CellRunController.AutomaticProgressKind.NormalInputSupply ? cell.IsFaulted ? "공급 중단 · 고장 유지" : "정상 공급 대기" : "로봇 단계: " + cell.ProgressEquipmentId)
                         + " · " + cell.ProgressStep + " · " + cell.ProgressProductId + "\n운전 중 경과: " + cell.ProgressActiveSeconds.ToString("F2")
