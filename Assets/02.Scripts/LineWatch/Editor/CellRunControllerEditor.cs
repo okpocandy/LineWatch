@@ -175,7 +175,7 @@ namespace LineWatch.Editor
                 if (playing && publisher != null && publisher.ConnectionState == CellStatePublisher.LinkState.Offline && !string.IsNullOrEmpty(publisher.LastError))
                     connectionHistory.text += "\n최근 전송 오류: " + publisher.LastError;
                 progress.text = !playing || cell.ProgressKind == CellRunController.AutomaticProgressKind.None ? "진행 시간: 자동 운전 시작 후 표시"
-                    : (cell.ProgressKind == CellRunController.AutomaticProgressKind.NormalInputSupply ? cell.IsFaulted ? "공급 중단 · 고장 유지" : "정상 공급 대기" : "로봇 단계: " + cell.ProgressEquipmentId)
+                    : (cell.ProgressKind == CellRunController.AutomaticProgressKind.NormalOutputSupply ? "정상 출구 이송" : cell.ProgressKind == CellRunController.AutomaticProgressKind.NormalInputSupply ? cell.IsFaulted ? "공급 중단 · 고장 유지" : "정상 공급 대기" : "로봇 단계: " + cell.ProgressEquipmentId)
                         + " · " + cell.ProgressStep + " · " + cell.ProgressProductId + "\n운전 중 경과: " + cell.ProgressActiveSeconds.ToString("F2")
                         + "초 (시뮬레이션 시간) · " + (cell.IsProgressClockRunning ? "측정 중" : "측정 동결");
                 if (playing && cell.ProgressKind == CellRunController.AutomaticProgressKind.NormalInputSupply)
@@ -231,6 +231,7 @@ namespace LineWatch.Editor
                 {
                     var current = tracker.CurrentScenarioSnapshot();
                     int completedA = current.Count(r => r.Location == ProductLocation.OutputA), completedB = current.Count(r => r.Location == ProductLocation.OutputB);
+                    products.text += "\n출구 이송 중 " + current.Count(r => r.Location == ProductLocation.OutfeedA || r.Location == ProductLocation.OutfeedB) + " · 레일 끝 도착 후 완료 집계";
                     products.text += $"\n시나리오 #{tracker.ScenarioNumber}: 등록 {current.Length} · 완료 {completedA + completedB} (A {completedA} / B {completedB}) · 제거 {current.Count(r => r.Location == ProductLocation.Removed)} · 손실 {current.Count(r => r.Location == ProductLocation.Lost)} · 초기화 이력 {tracker.ScenarioSnapshot().Length}";
                     var recoveries = tracker.QueueRecoverySnapshot();
                     if (recoveries.Length > 0) products.text += "\n명시 대기 복귀 " + recoveries.Length + ": " + recoveries[recoveries.Length - 1].Previous.Id + " · " + recoveries[recoveries.Length - 1].Reason;
@@ -341,7 +342,8 @@ namespace LineWatch.Editor
                 var choices = new List<string> { placeholder };
                 if (ready)
                     choices.AddRange(tracker.Snapshot().Where(r => r.Location == ProductLocation.Waiting || r.Location == ProductLocation.Input ||
-                        r.Location == ProductLocation.Scara || r.Location == ProductLocation.Handoff || r.Location == ProductLocation.Fanuc).Select(r => "ID " + r.Id));
+                        r.Location == ProductLocation.Scara || r.Location == ProductLocation.Handoff || r.Location == ProductLocation.Fanuc ||
+                        r.Location == ProductLocation.OutfeedA || r.Location == ProductLocation.OutfeedB).Select(r => "ID " + r.Id));
                 string selectedChoice = selected == null ? placeholder : "ID " + selected.Id;
                 // Retain a now-terminal/stale selection visibly instead of silently
                 // switching to another ID. The API rejects its captured old location.

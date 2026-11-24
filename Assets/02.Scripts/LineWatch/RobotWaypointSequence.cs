@@ -442,7 +442,7 @@ namespace LineWatch
                 else
                 {
                     var expected = IsFanucTransfer
-                        ? GripCount == 0 ? ProductLocation.Handoff : ReleaseCount == 0 ? ProductLocation.Fanuc : transferDestination == ProductDestination.A ? ProductLocation.OutputA : ProductLocation.OutputB
+                        ? GripCount == 0 ? ProductLocation.Handoff : ReleaseCount == 0 ? ProductLocation.Fanuc : tracker.FanucDropLocation(transferDestination)
                         : GripCount == 0 ? ProductLocation.Input : ReleaseCount == 0 ? ProductLocation.Scara : ProductLocation.Handoff;
                     bool occupied = IsFanucTransfer ? GripCount > 0 && tracker.HandoffProductId != null : ReleaseCount == 0 && tracker.HandoffProductId != null;
                     if (record.Location != expected || occupied || IsFanucTransfer && record.Destination != transferDestination ||

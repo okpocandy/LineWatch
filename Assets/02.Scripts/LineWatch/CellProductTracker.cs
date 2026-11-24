@@ -7,7 +7,7 @@ namespace LineWatch
 {
     [DefaultExecutionOrder(200)]
     [DisallowMultipleComponent]
-    public sealed class CellProductTracker : MonoBehaviour
+    public sealed partial class CellProductTracker : MonoBehaviour
     {
         [SerializeField] private LineWatchCellLayout layout;
         [SerializeField] private GrippableItem initialProduct;
@@ -272,9 +272,11 @@ namespace LineWatch
             flow.TryGet(item.ProductId, out var record);
             var target = isScara ? layout.HandoffPoint : record.Destination == ProductDestination.A ? layout.OutputA : layout.OutputB;
             if (!At(item, target)) { error = "상품이 지정된 놓기 지점에 정렬되지 않았습니다."; return false; }
-            return flow.TryTransfer(item.ProductId, isScara ? ProductLocation.Scara : ProductLocation.Fanuc,
-                isScara ? ProductLocation.Handoff : record.Destination == ProductDestination.A ? ProductLocation.OutputA : ProductLocation.OutputB,
-                out _, out error);
+            if (!isScara && layout.HasConveyors && !CanAcceptOutfeed(record.Destination, out error)) return false;
+            if (!flow.TryTransfer(item.ProductId, isScara ? ProductLocation.Scara : ProductLocation.Fanuc,
+                isScara ? ProductLocation.Handoff : FanucDropLocation(record.Destination), out _, out error)) return false;
+            if (!isScara && layout.HasConveyors) RegisterOutfeed(item, record.Destination);
+            return true;
         }
 
         internal void OwnerCleared(GrippableItem item)
@@ -308,6 +310,7 @@ namespace LineWatch
                 flow.TryGet(pair.Key, out var record);
                 productId = record.Id;
                 var item = pair.Value.Item;
+                if (!CheckOutfeedEvidence(record, item, out error)) return false;
                 if (Terminal(record.Location))
                 {
                     if (record.Location == ProductLocation.Lost && (item != null || pair.Value.OriginalObject != null))

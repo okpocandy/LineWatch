@@ -20,6 +20,8 @@ namespace LineWatch
         [SerializeField] private Transform handoffEquipment;
         [SerializeField] private Transform outputA;
         [SerializeField] private Transform outputB;
+        [SerializeField] private Transform outputAExit;
+        [SerializeField] private Transform outputBExit;
         [SerializeField] private GrippableItem productPrefab;
         [SerializeField] private RobotWaypointSet scaraHandoffWaypoints;
         [SerializeField] private RobotWaypointSet fanucHandoffWaypoints;
@@ -39,6 +41,9 @@ namespace LineWatch
         public Transform HandoffEquipment => handoffEquipment;
         public Transform OutputA => outputA;
         public Transform OutputB => outputB;
+        public Transform OutputAExit => outputAExit;
+        public Transform OutputBExit => outputBExit;
+        public bool HasConveyors => outputAExit != null || outputBExit != null;
         public GrippableItem ProductPrefab => productPrefab;
         public RobotWaypointSet ScaraHandoffWaypoints => scaraHandoffWaypoints;
         public RobotWaypointSet FanucHandoffWaypoints => fanucHandoffWaypoints;

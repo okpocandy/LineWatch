@@ -10,7 +10,7 @@ public sealed record ProductStateSnapshot(ProductSnapshot[]? Records, string[]? 
     {
         if (Records == null || WaitingIds == null || Records.Any(r => r == null || !CellSnapshot.ValidId(r.Id) ||
             r.Destination is not ("A" or "B") || !ValidLocation(r.Location) ||
-            r.Location == "OutputA" && r.Destination != "A" || r.Location == "OutputB" && r.Destination != "B"))
+            (r.Location is "OutputA" or "OutfeedA") && r.Destination != "A" || (r.Location is "OutputB" or "OutfeedB") && r.Destination != "B"))
             return "상품 ID·목적지·위치를 확인하세요.";
         if (Records.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != Records.Length)
             return "상품 ID는 중복될 수 없습니다.";
@@ -43,6 +43,6 @@ public sealed record ProductStateSnapshot(ProductSnapshot[]? Records, string[]? 
     }
 
     private static bool ValidLocation(string? location)
-        => location is "Waiting" or "Input" or "Scara" or "Handoff" or "Fanuc" or "OutputA" or "OutputB" or "Removed" or "Lost";
+        => location is "Waiting" or "Input" or "Scara" or "Handoff" or "Fanuc" or "OutputA" or "OutputB" or "Removed" or "Lost" or "OutfeedA" or "OutfeedB";
 }
 public sealed record ProductSnapshot(string? Id, string? Destination, string? Location, string? LostFrom = null, string? LossReason = null);

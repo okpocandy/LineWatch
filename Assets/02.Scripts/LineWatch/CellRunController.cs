@@ -10,7 +10,7 @@ namespace LineWatch
     public sealed class CellRunController : MonoBehaviour
     {
         public enum AutomaticTransferPhase { None, Scara, Fanuc, Completed, WaitingForInput }
-        public enum AutomaticProgressKind { None, NormalInputSupply, RobotStep }
+        public enum AutomaticProgressKind { None, NormalInputSupply, RobotStep, NormalOutputSupply }
         public enum FaultSource { Cell, ProductTracker, Scara, Fanuc, InputSupply }
         public const float SupplyNoProgressTimeoutSeconds = 2f;
         public const float RobotNoProgressTimeoutSeconds = 2f;
@@ -564,6 +564,14 @@ namespace LineWatch
 
         private void FixedUpdate()
         {
+            if (layout.HasConveyors && State == CellRunState.Running && ClockReady(out _))
+            {
+                SynchronizeFault();
+                if (IsFaulted) return;
+                if (!tracker.TryCheckPhysicalState(out var physicalError, out var physicalId)) { Fault(physicalError, FaultSource.ProductTracker, physicalId); return; }
+                if (!tracker.TryAdvanceConveyorsFromCell(this, Time.fixedDeltaTime, out var conveyorError)) Fault(conveyorError, FaultSource.ProductTracker);
+                return;
+            }
             if (!IsAutomaticContinuous || AutomaticPhase != AutomaticTransferPhase.WaitingForInput || State != CellRunState.Running || !ClockReady(out _)) return;
             SynchronizeFault();
             if (IsFaulted) return;
@@ -611,6 +619,7 @@ namespace LineWatch
             }
             else if (AutomaticPhase == AutomaticTransferPhase.Scara && controlledSequence == scaraSequence && scaraSequence.State == RobotWaypointSequence.RunState.Completed)
             {
+                if (!tracker.CanAcceptOutfeed(automaticDestination, out _)) return;
                 if (!tracker.TryGet(AutomaticProductId, out var record) || record.Location != ProductLocation.Handoff || record.Destination != automaticDestination ||
                     !tracker.TryGetItem(AutomaticProductId, out var item) || item != scaraSequence.CycleItem ||
                     !AtRest || scaraGripper.HeldItem != null || fanucGripper.HeldItem != null)
@@ -630,25 +639,36 @@ namespace LineWatch
             else if (AutomaticPhase == AutomaticTransferPhase.Fanuc && controlledSequence == fanucSequence && fanucSequence.State == RobotWaypointSequence.RunState.Completed)
             {
                 var output = automaticDestination == ProductDestination.A ? ProductLocation.OutputA : ProductLocation.OutputB;
-                if (!tracker.TryGet(AutomaticProductId, out var record) || record.Location != output || record.Destination != automaticDestination ||
-                    !tracker.TryGetItem(AutomaticProductId, out var item) || item != fanucSequence.CycleItem || item.Owner != null ||
+                if (!tracker.TryGet(AutomaticProductId, out var record) ||
+                    record.Location != output && record.Location != tracker.FanucDropLocation(automaticDestination) || record.Destination != automaticDestination ||
+                    !tracker.WasDispatched(AutomaticProductId) && (!tracker.TryGetItem(AutomaticProductId, out var item) || item != fanucSequence.CycleItem || item.Owner != null) ||
                     !AtRest || scaraGripper.HeldItem != null || fanucGripper.HeldItem != null || fanucSequence.GripCount != 1 || fanucSequence.ReleaseCount != 1)
                 { Fault("자동 단품의 배출 기록·실제 보유·행동 횟수가 맞지 않습니다."); return; }
+                if (!tracker.TryReleaseOutfeedFromCell(this, AutomaticProductId, out var outfeedError)) { Fault(outfeedError); return; }
                 var waiting = tracker.WaitingSnapshot();
-                if (IsAutomaticContinuous && waiting.Count > 0)
+                if (IsAutomaticContinuous && (tracker.InputProductId != null || waiting.Count > 0))
                 {
-                    if (!tracker.TryGet(waiting[0], out var next) || next.Location != ProductLocation.Waiting)
+                    string nextId = tracker.InputProductId ?? waiting[0];
+                    if (!tracker.TryGet(nextId, out var next) || next.Location != (tracker.InputProductId != null ? ProductLocation.Input : ProductLocation.Waiting))
                     { Fault("다음 선두 상품의 대기 기록이 유효하지 않습니다."); return; }
                     AutomaticProductId = next.Id; automaticDestination = next.Destination;
                     AutomaticPhase = AutomaticTransferPhase.WaitingForInput;
                 }
                 else
                 {
+                    if (tracker.HasPendingOutfeed) return;
                     AutomaticPhase = AutomaticTransferPhase.Completed;
                     TryExecute(CellRunCommand.Stop, out _);
                 }
             }
         }
+
+        internal bool AllowsConveyorTransport => isActiveAndEnabled && State == CellRunState.Running && !IsFaulted && ClockReady(out _);
+        internal bool AllowsConveyorPrefeed => IsAutomaticContinuous && hasControlledSequence && controlledSequence == fanucSequence &&
+            (AutomaticPhase == AutomaticTransferPhase.Fanuc || AutomaticPhase == AutomaticTransferPhase.WaitingForInput) &&
+            scaraSequence.State == RobotWaypointSequence.RunState.Completed && scaraGripper.IsStopped && scaraGripper.HeldItem == null;
+        internal bool IsFinishingFanuc(string id) => AllowsConveyorTransport && AutomaticPhase == AutomaticTransferPhase.Fanuc &&
+            AutomaticProductId == id && controlledSequence == fanucSequence && fanucSequence.State == RobotWaypointSequence.RunState.Completed;
 
         internal bool AllowsAutomaticHandoffPreparation(RobotWaypointSequence candidate) => automaticHandoffPreparation &&
             AutomaticPhase == AutomaticTransferPhase.Scara && State == CellRunState.Running &&
@@ -679,6 +699,12 @@ namespace LineWatch
             if (AutomaticPhase == AutomaticTransferPhase.None || AutomaticPhase == AutomaticTransferPhase.Completed)
             { ClearProgress(); return; }
             if (State != CellRunState.Running || !hasControlledSequence || !ClockReady(out _)) return;
+            if (AutomaticPhase == AutomaticTransferPhase.Fanuc && fanucSequence.State == RobotWaypointSequence.RunState.Completed && tracker.HasPendingOutfeed)
+            {
+                ProgressKind = AutomaticProgressKind.NormalOutputSupply; ProgressStep = "출구 벨트 배출 중";
+                ProgressEquipmentId = null; ProgressProductId = AutomaticProductId; ProgressActiveSeconds += Time.deltaTime;
+                return;
+            }
             bool supplying = AutomaticPhase == AutomaticTransferPhase.WaitingForInput;
             var sequence = AutomaticPhase == AutomaticTransferPhase.Scara ? scaraSequence : fanucSequence;
             uint revision = supplying ? 0 : sequence.ProgramRevision;

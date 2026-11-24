@@ -5,7 +5,7 @@ using System.Linq;
 namespace LineWatch
 {
     public enum ProductDestination { A, B }
-    public enum ProductLocation { Waiting, Input, Scara, Handoff, Fanuc, OutputA, OutputB, Removed, Lost }
+    public enum ProductLocation { Waiting, Input, Scara, Handoff, Fanuc, OutputA, OutputB, Removed, Lost, OutfeedA, OutfeedB }
 
     public sealed class ProductRecord
     {
@@ -67,7 +67,7 @@ namespace LineWatch
             if (!TryGet(id, out var current)) { error = "등록되지 않은 상품입니다."; return false; }
             if (current.Location != expected) { error = "상품의 현재 상태가 요청 시점과 다릅니다."; return false; }
             if (expected != ProductLocation.Waiting && expected != ProductLocation.Input && expected != ProductLocation.Scara &&
-                expected != ProductLocation.Handoff && expected != ProductLocation.Fanuc)
+                expected != ProductLocation.Handoff && expected != ProductLocation.Fanuc && expected != ProductLocation.OutfeedA && expected != ProductLocation.OutfeedB)
             { error = "완료/제거/손실 확정 이력은 다시 정리하지 않습니다."; return false; }
             product = new ProductRecord(id, current.Destination, ProductLocation.Lost, expected, reason.Trim());
             products[id] = product;
@@ -95,7 +95,10 @@ namespace LineWatch
                 case ProductLocation.Input: return next == ProductLocation.Scara;
                 case ProductLocation.Scara: return next == ProductLocation.Handoff;
                 case ProductLocation.Handoff: return next == ProductLocation.Fanuc;
-                case ProductLocation.Fanuc: return next == (product.Destination == ProductDestination.A ? ProductLocation.OutputA : ProductLocation.OutputB);
+                case ProductLocation.Fanuc: return next == (product.Destination == ProductDestination.A ? ProductLocation.OutputA : ProductLocation.OutputB) ||
+                    next == (product.Destination == ProductDestination.A ? ProductLocation.OutfeedA : ProductLocation.OutfeedB);
+                case ProductLocation.OutfeedA: return next == ProductLocation.OutputA;
+                case ProductLocation.OutfeedB: return next == ProductLocation.OutputB;
                 default: return false;
             }
         }
