@@ -196,7 +196,7 @@ namespace LineWatch
                 item == null || !item.IsReady || item.ProductTracker != layout.GetComponent<CellProductTracker>())
             { error = "인계/출구·FANUC·등록된 원래 상품 연결을 확인하세요."; return false; }
             if (!waypoints.TryValidate(out error) || !pick.TryValidate(out error) || !owner.TryCheckScaraRetreat(out error)) return false;
-            var pickWork = StationWork(gripper, item, layout.HandoffPoint);
+            var pickWork = StationWork(gripper, item, layout.FanucPickupPoint);
             if (Vector3.Distance(pickWork.position, pick.Work.PositionMetres) > .00001f || Angle(pickWork.rotation, pick.Work.Rotation) > .005f)
             { error = "인계 경유점과 원래 상품/집게의 집기 기준이 다릅니다."; return false; }
             var dropWork = StationWork(gripper, item, output);
@@ -210,7 +210,7 @@ namespace LineWatch
             IsPickPlace = true; IsCellTransfer = true; transportGripper = gripper; transportItem = item;
             cycleProductId = item.ProductId; transferDestination = destination; programName = $"FANUC 인계→{destination}";
             transferLayout = layout; transferDropSource = null; transferPickSource = pick; transferCoordinator = owner; transferTracker = item.ProductTracker;
-            transferInput = layout.HandoffPoint; transferDrop = output;
+            transferInput = layout.FanucPickupPoint; transferDrop = output;
             transferInputPose = new Pose(transferInput.position, transferInput.rotation); transferDropPose = new Pose(transferDrop.position, transferDrop.rotation);
             StepIndex = 0; LastArrivedStepIndex = -1; LastError = null; GripCount = 0; ReleaseCount = 0;
             LastArrivalPose = default; LastReleasePose = default; State = RunState.Paused; ProgramRevision++;
@@ -382,7 +382,7 @@ namespace LineWatch
         {
             if (source == null || source != waypoints || scara != scaraOwner || fanuc != fanucOwner || !source.TryValidate(out _)) return false;
             if (IsFanucTransfer)
-                return transferLayout != null && transferLayout.Fanuc == fanucOwner && transferLayout.HandoffPoint == transferInput &&
+                return transferLayout != null && transferLayout.Fanuc == fanucOwner && transferLayout.FanucPickupPoint == transferInput &&
                     (transferDestination == ProductDestination.A ? transferLayout.OutputA : transferLayout.OutputB) == transferDrop && transferLayout.FanucHandoffWaypoints == transferPickSource &&
                     transferInput != null && transferDrop != null && transferPickSource != null && transferPickSource.Robot == RobotWaypointSet.RobotType.Fanuc && transferPickSource.TryValidate(out _) &&
                     transferInput.position.Equals(transferInputPose.position) && transferInput.rotation.Equals(transferInputPose.rotation) &&

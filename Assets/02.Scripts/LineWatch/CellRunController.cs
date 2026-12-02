@@ -11,7 +11,7 @@ namespace LineWatch
     {
         public enum AutomaticTransferPhase { None, Scara, Fanuc, Completed, WaitingForInput }
         public enum AutomaticProgressKind { None, NormalInputSupply, RobotStep, NormalOutputSupply }
-        public enum FaultSource { Cell, ProductTracker, Scara, Fanuc, InputSupply }
+        public enum FaultSource { Cell, ProductTracker, Scara, Fanuc, InputSupply, Simulation }
         public const float SupplyNoProgressTimeoutSeconds = 2f;
         public const float RobotNoProgressTimeoutSeconds = 2f;
         public readonly struct FaultRecord
@@ -220,6 +220,7 @@ namespace LineWatch
             { error = "두 집게가 비어 있어야 합니다."; return false; }
             if (tracker.HandoffProductId == null || !tracker.TryGet(tracker.HandoffProductId, out var product) || product.Destination != destination)
             { error = $"인계대에 목적지 {destination}인 등록 상품이 필요합니다."; return false; }
+            if (!tracker.IsHandoffAtPickup) { error = "인계 레일의 상품이 FANUC 집기점에 도착해야 합니다."; return false; }
             return tracker.TryCheckPhysicalState(out error) && TryCheckScaraRetreat(out error);
         }
 
@@ -505,6 +506,8 @@ namespace LineWatch
         private bool CanPrepareRecovery(out string error)
         {
             if (!policy.CanExecute(CellRunCommand.Reset, out error) || !ClockReady(out error)) return false;
+            var training = GetComponent<CellIncidentDirector>();
+            if (training != null && training.HasUnresolvedCause) { error = "훈련 알람의 원인 조치를 먼저 완료하세요."; return false; }
             if (!isActiveAndEnabled || !Wired || hasControlledSequence && controlledSequence == null)
             { error = "셀 관리자·두 로봇·인계 경로·상품 추적 연결을 복원하세요."; return false; }
             if (!AtRest) { error = "두 로봇과 순차 운전을 정지한 뒤 고장을 해제하세요."; return false; }
@@ -619,6 +622,7 @@ namespace LineWatch
             }
             else if (AutomaticPhase == AutomaticTransferPhase.Scara && controlledSequence == scaraSequence && scaraSequence.State == RobotWaypointSequence.RunState.Completed)
             {
+                if (!tracker.IsHandoffAtPickup) return;
                 if (!tracker.CanAcceptOutfeed(automaticDestination, out _)) return;
                 if (!tracker.TryGet(AutomaticProductId, out var record) || record.Location != ProductLocation.Handoff || record.Destination != automaticDestination ||
                     !tracker.TryGetItem(AutomaticProductId, out var item) || item != scaraSequence.CycleItem ||
@@ -664,6 +668,8 @@ namespace LineWatch
         }
 
         internal bool AllowsConveyorTransport => isActiveAndEnabled && State == CellRunState.Running && !IsFaulted && ClockReady(out _);
+        internal bool AllowsHandoffTransport => AllowsConveyorTransport && AutomaticPhase == AutomaticTransferPhase.Scara &&
+            scaraSequence.State == RobotWaypointSequence.RunState.Completed && scaraGripper.HeldItem == null;
         internal bool AllowsConveyorPrefeed => IsAutomaticContinuous && hasControlledSequence && controlledSequence == fanucSequence &&
             (AutomaticPhase == AutomaticTransferPhase.Fanuc || AutomaticPhase == AutomaticTransferPhase.WaitingForInput) &&
             scaraSequence.State == RobotWaypointSequence.RunState.Completed && scaraGripper.IsStopped && scaraGripper.HeldItem == null;
@@ -756,7 +762,8 @@ namespace LineWatch
         private void CheckSupplyProgress()
         {
             if (!tracker.TryGetItem(AutomaticProductId, out var item)) return; // Physical validation reports missing originals first.
-            float distance = Vector3.Distance(item.Body.position, layout.InputStop.position);
+            if (tracker.IsSharedTrafficBlocked(AutomaticProductId)) { ClearSupplyProgress(); return; }
+            float distance = tracker.SupplyDistanceRemaining(AutomaticProductId);
             float angle = RobotGripper.RotationError(item.Body.rotation, layout.InputStop.rotation);
             if (!supplySampled)
             {
@@ -802,11 +809,20 @@ namespace LineWatch
                 fanucGripper != null && fanucGripper.IsReady && fanucSequence != null && fanucSequence.IsReady;
             return !scaraReady && fanucReady ? FaultSource.Scara : scaraReady && !fanucReady ? FaultSource.Fanuc : FaultSource.Cell;
         }
-        private void Fault(string reason, FaultSource source = FaultSource.Cell, string causeProductId = null)
+        internal bool TryTriggerTrainingFault(CellIncidentDirector requester, string equipmentId, string reason, out string error)
+        {
+            error = null;
+            if (!Application.isPlaying || !isActiveAndEnabled || requester == null || requester != GetComponent<CellIncidentDirector>() ||
+                !requester.isActiveAndEnabled || State != CellRunState.Running || IsFaulted)
+            { error = "같은 셀의 활성 훈련 감독자만 정상 운전에서 인터록을 발생시킬 수 있습니다."; return false; }
+            Fault("[가상 훈련] " + equipmentId + " · " + reason, FaultSource.Simulation, null, equipmentId);
+            return IsFaulted;
+        }
+        private void Fault(string reason, FaultSource source = FaultSource.Cell, string causeProductId = null, string equipmentOverride = null)
         {
             if (!policy.TryFault(string.IsNullOrWhiteSpace(reason) ? "셀 운전 오류가 발생했습니다." : reason, out _)) return;
             var sequence = source == FaultSource.Scara ? scaraSequence : source == FaultSource.Fanuc ? fanucSequence : null;
-            string equipmentId = source == FaultSource.Scara ? layout.ScaraId : source == FaultSource.Fanuc ? layout.FanucId : null;
+            string equipmentId = equipmentOverride ?? (source == FaultSource.Scara ? layout.ScaraId : source == FaultSource.Fanuc ? layout.FanucId : null);
             ActiveFault = new FaultRecord(source, equipmentId, sequence != null ? sequence.CycleProductId : AutomaticProductId,
                 source == FaultSource.InputSupply ? AutomaticProductId : causeProductId,
                 sequence != null ? sequence.State == RobotWaypointSequence.RunState.Idle ? "대기" : sequence.StepName
@@ -831,16 +847,26 @@ namespace LineWatch
         private readonly bool managed;
         private readonly Component target;
         private readonly CellRunController controller;
+        private readonly bool factoryManaged;
+        private readonly FactoryProcessController factory;
         internal CellCommandGate(Component target)
         {
             this.target = target;
             var layout = target.GetComponentInParent<LineWatchCellLayout>(true);
             managed = layout != null;
             controller = managed ? layout.GetComponent<CellRunController>() : null;
+            var process = target.GetComponentInParent<FactoryProcessLayout>(true);
+            factoryManaged = process != null;
+            factory = factoryManaged ? process.GetComponent<FactoryProcessController>() : null;
         }
         internal bool CanIssue(RobotWaypointSequence requester, out string error)
         {
             error = null;
+            if (factoryManaged)
+            {
+                if (factory == null) { error = "단일 공정 관리자가 없어 명령을 차단합니다."; return false; }
+                return factory.CanIssueRobotCommand(target,requester,out error);
+            }
             if (!managed) return true;
             if (controller == null) { error = "셀 운전 관리자가 없습니다. 로봇 명령을 차단합니다."; return false; }
             return controller.CanIssueLegacyCommand(target, requester, out error);

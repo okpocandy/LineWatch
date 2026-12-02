@@ -16,6 +16,7 @@ namespace LineWatch
     {
         public const double DefaultWarmupSeconds = 10;
         public const double DefaultMeasurementSeconds = 180;
+        private const int PreallocatedSamplesPerSecond = 3000;
         public enum CaptureState { Idle, WarmingUp, Recording, Completed, Interrupted }
         public CaptureState State { get; private set; }
         public Report LastReport { get; private set; }
@@ -50,7 +51,7 @@ namespace LineWatch
             if (cell == null || tracker == null || GetComponent<LineWatchCellLayout>() == null)
             { error = "LineWatch 셀 루트에 기록기를 연결하세요."; return false; }
             // Allocate before warmup. If an unusually fast run grows this buffer, report that fact.
-            samples = new List<Sample>((int)Math.Ceiling(measurementSeconds * 1000) + 16);
+            samples = new List<Sample>((int)Math.Ceiling(measurementSeconds * PreallocatedSamplesPerSecond) + 16);
             gcRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame", 1);
             warmup = warmupSeconds; duration = measurementSeconds; warmupUntil = Time.realtimeSinceStartupAsDouble + warmup;
             measuredAt = -1; measuredUtc = null; conditions = null; memoryBefore = null; gcBefore = null;
@@ -125,7 +126,7 @@ namespace LineWatch
             LastReport = new Report {
                 Completed = complete, InterruptedReason = reason, MeasuredStartUtc = measuredUtc, EndUtc = DateTime.UtcNow,
                 WarmupSeconds = warmup, RequestedSeconds = duration, ActualSeconds = seconds, Environment = conditions,
-                ConditionsChanged = conditionsChanged, BufferGrew = samples.Capacity > (int)Math.Ceiling(duration * 1000) + 16,
+                ConditionsChanged = conditionsChanged, BufferGrew = samples.Capacity > (int)Math.Ceiling(duration * PreallocatedSamplesPerSecond) + 16,
                 FrameIntervalMs = MetricSummary.From(samples.Select(s => s.FrameMs)),
                 CpuTotalMs = MetricSummary.From(samples.Select(s => s.CpuMs)), GpuMs = MetricSummary.From(samples.Select(s => s.GpuMs)),
                 GcAllocatedBytesPerFrame = MetricSummary.From(samples.Select(s => s.GcBytes)),
@@ -163,8 +164,10 @@ namespace LineWatch
         private Conditions ReadConditions()
         {
             var layouts = FindObjectsByType<LineWatchCellLayout>(FindObjectsSortMode.None);
+            var own = GetComponent<LineWatchCellLayout>();
             return new Conditions {
                 IsEditor = Application.isEditor, DevelopmentBuild = Debug.isDebugBuild, UnityVersion = Application.unityVersion,
+                BuildGuid = Application.buildGUID, ProductVersion = Application.version,
                 Scene = gameObject.scene.path, Platform = Application.platform.ToString(), Cpu = SystemInfo.processorType,
                 LogicalCores = SystemInfo.processorCount, SystemMemoryMiB = SystemInfo.systemMemorySize, Gpu = SystemInfo.graphicsDeviceName,
                 GraphicsApi = SystemInfo.graphicsDeviceType.ToString(), GpuMemoryMiB = SystemInfo.graphicsMemorySize,
@@ -176,7 +179,10 @@ namespace LineWatch
                 CameraPosition = observedCamera != null ? observedCamera.transform.position : Vector3.zero,
                 CameraRotation = observedCamera != null ? observedCamera.transform.rotation : Quaternion.identity,
                 CameraSize = observedCamera != null ? observedCamera.orthographicSize : 0,
-                FrameTimingEnabled = FrameTimingManager.IsFeatureEnabled(), NetworkAtStart = publisher != null ? publisher.ConnectionState.ToString() : "Absent"
+                FrameTimingEnabled = FrameTimingManager.IsFeatureEnabled(), NetworkAtStart = publisher != null ? publisher.ConnectionState.ToString() : "Absent",
+                ScaraRotaryDegreesPerSecond = new[] { own.Scara.Axis1.SpeedDegreesPerSecond, own.Scara.Axis2.SpeedDegreesPerSecond, own.Scara.Axis4.SpeedDegreesPerSecond },
+                ScaraSlideMetresPerSecond = own.Scara.Axis3.SpeedMetresPerSecond,
+                FanucDegreesPerSecond = own.Fanuc.Joints.Select(a => a.SpeedDegreesPerSecond).ToArray()
             };
         }
 
@@ -197,9 +203,11 @@ namespace LineWatch
         public sealed class Conditions
         {
             public bool IsEditor, DevelopmentBuild, FrameTimingEnabled;
-            public string UnityVersion, Scene, Platform, Cpu, Gpu, GraphicsApi, Quality, RenderPipeline, TrackedCell, NetworkAtStart;
+            public string UnityVersion, BuildGuid, ProductVersion, Scene, Platform, Cpu, Gpu, GraphicsApi, Quality, RenderPipeline, TrackedCell, NetworkAtStart;
             public int LogicalCores, SystemMemoryMiB, GpuMemoryMiB, Width, Height, VSyncCount, TargetFrameRate, ActiveCells, ScaraRobots, FanucRobots;
             public float TimeScale, CameraSize;
+            public float[] ScaraRotaryDegreesPerSecond, FanucDegreesPerSecond;
+            public float ScaraSlideMetresPerSecond;
             [JsonIgnore] public Vector3 CameraPosition;
             [JsonIgnore] public Quaternion CameraRotation;
             public float[] CameraPositionMetres => new[] { CameraPosition.x, CameraPosition.y, CameraPosition.z };

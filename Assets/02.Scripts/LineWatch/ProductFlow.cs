@@ -12,7 +12,8 @@ namespace LineWatch
         private readonly Dictionary<ProductLocation, string> slots = new Dictionary<ProductLocation, string>
         {
             { ProductLocation.Input, null }, { ProductLocation.Scara, null },
-            { ProductLocation.Handoff, null }, { ProductLocation.Fanuc, null }
+            { ProductLocation.Handoff, null }, { ProductLocation.Fanuc, null },
+            { ProductLocation.PackingA, null }, { ProductLocation.PackingB, null }, { ProductLocation.PackingC, null }
         };
 
         public int Count => registry.Count;
@@ -42,6 +43,19 @@ namespace LineWatch
             waiting.Dequeue();
             slots[ProductLocation.Input] = id;
             return true;
+        }
+
+        internal bool TryBeginReceiving(string id,out string error)
+        {
+            error=null;
+            if(!waiting.Contains(id)){error="등록한 입고 상품이 대기열에 없습니다.";return false;}
+            if(!registry.TryTransition(id,ProductLocation.Waiting,ProductLocation.Receiving,out _,out error))return false;
+            waiting=new Queue<string>(waiting.Where(queued=>queued!=id));return true;
+        }
+        internal bool TryAdmitReceived(string id,out string error)
+        {
+            if(!registry.TryTransition(id,ProductLocation.Receiving,ProductLocation.Waiting,out _,out error))return false;
+            waiting.Enqueue(id);return true;
         }
 
         public bool TryTransfer(string id, ProductLocation expected, ProductLocation next, out ProductRecord product, out string error)

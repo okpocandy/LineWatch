@@ -16,7 +16,12 @@ namespace LineWatch
         [SerializeField] private MeshFilter fanucFootprint;
         [SerializeField] private MeshFilter handoffFootprint;
         [SerializeField] private Transform inputStop;
+        [SerializeField] private Transform infeedEntrance;
+        [SerializeField] private Transform[] sharedSupplyRoute = new Transform[0];
         [SerializeField] private Transform handoffPoint;
+        [SerializeField] private Transform fanucPickupPoint;
+        [SerializeField] private Transform[] outputARoute = new Transform[0];
+        [SerializeField] private Transform[] outputBRoute = new Transform[0];
         [SerializeField] private Transform handoffEquipment;
         [SerializeField] private Transform outputA;
         [SerializeField] private Transform outputB;
@@ -37,7 +42,14 @@ namespace LineWatch
         public MeshFilter FanucFootprint => fanucFootprint;
         public MeshFilter HandoffFootprint => handoffFootprint;
         public Transform InputStop => inputStop;
+        public Transform InfeedEntrance => infeedEntrance;
+        public Vector3 InfeedUpstream => infeedEntrance != null ? (infeedEntrance.position - inputStop.position).normalized : transform.right;
+        public System.Collections.Generic.IReadOnlyList<Transform> SharedSupplyRoute => sharedSupplyRoute;
+        public bool HasSharedSupply => sharedSupplyRoute.Length > 1;
         public Transform HandoffPoint => handoffPoint;
+        public Transform FanucPickupPoint => fanucPickupPoint != null ? fanucPickupPoint : handoffPoint;
+        public bool HasHandoffConveyor => fanucPickupPoint != null;
+        public System.Collections.Generic.IReadOnlyList<Transform> OutfeedRoute(ProductDestination destination) => destination == ProductDestination.A ? outputARoute : outputBRoute;
         public Transform HandoffEquipment => handoffEquipment;
         public Transform OutputA => outputA;
         public Transform OutputB => outputB;

@@ -1,0 +1,33 @@
+.factory-hud {
+    --panel: rgba(9, 20, 31, 0.96);
+    --accent: rgb(122, 215, 225);
+    --text: rgb(221, 233, 239);
+    --muted: rgb(161, 182, 195);
+    color: var(--text);
+    font-size: 16px;
+}
+.factory-header { background-color: var(--panel); padding: 10px 20px; }
+.factory-title { color: var(--accent); font-size: 23px; }
+.factory-detail { color: rgb(225, 203, 143); font-size: 14px; white-space: normal; }
+.factory-progress { font-size: 15px; }
+.factory-legend { color: var(--muted); font-size: 13px; margin-top: 3px; }
+.factory-dock { position: absolute; left: 16px; right: 16px; bottom: 12px; background-color: var(--panel); padding: 8px 12px; border-radius: 6px; }
+.factory-row { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.factory-button {
+    min-height: 34px; min-width: 86px; margin: 3px 6px 3px 0;
+    padding: 4px 12px; background-color: rgb(25, 58, 73); color: var(--text);
+    border-width: 1px; border-color: rgb(71, 119, 136); border-radius: 4px;
+    -unity-font-style: bold;
+}
+.factory-button:hover { background-color: rgb(36, 86, 103); }
+.factory-button:active { background-color: rgb(18, 46, 59); }
+.factory-button:focus { border-width: 2px; border-color: var(--accent); }
+.factory-stop { background-color: rgb(92, 49, 39); border-color: rgb(186, 117, 84); }
+.factory-button:disabled { color: rgb(128, 147, 160); background-color: rgb(24, 34, 45); border-color: rgb(52, 66, 79); }
+.factory-mode { color: var(--muted); font-size: 14px; margin-left: 12px; white-space: normal; }
+.factory-card { flex-grow: 1; flex-basis: 30%; min-width: 270px; padding: 5px 8px 0 0; }
+.factory-stock { color: var(--accent); font-size: 14px; white-space: normal; }
+.factory-result { color: var(--muted); font-size: 13px; white-space: normal; margin-top: 5px; }
+.status-running { color: rgb(125, 224, 164); }
+.status-wait { color: rgb(244, 204, 116); }
+.status-fault { color: rgb(255, 155, 151); }

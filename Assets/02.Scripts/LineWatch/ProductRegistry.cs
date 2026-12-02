@@ -4,8 +4,8 @@ using System.Linq;
 
 namespace LineWatch
 {
-    public enum ProductDestination { A, B }
-    public enum ProductLocation { Waiting, Input, Scara, Handoff, Fanuc, OutputA, OutputB, Removed, Lost, OutfeedA, OutfeedB }
+    public enum ProductDestination { A, B, C }
+    public enum ProductLocation { Waiting, Input, Scara, Handoff, Fanuc, OutputA, OutputB, Removed, Lost, OutfeedA, OutfeedB, PackingA, PackingB, OutfeedC, PackingC, OutputC, MainConveyor, Receiving }
 
     public sealed class ProductRecord
     {
@@ -40,7 +40,7 @@ namespace LineWatch
         {
             product = null; error = null;
             if (string.IsNullOrWhiteSpace(id) || id != id.Trim()) { error = "앞뒤 공백 없는 상품 ID가 필요합니다."; return false; }
-            if (destination != ProductDestination.A && destination != ProductDestination.B) { error = "상품 목적지는 A 또는 B여야 합니다."; return false; }
+            if (!Enum.IsDefined(typeof(ProductDestination),destination)) { error = "상품 목적지는 A/B/C 중 하나여야 합니다."; return false; }
             if (products.ContainsKey(id)) { error = "이미 등록된 상품 ID입니다."; return false; }
             product = new ProductRecord(id, destination, ProductLocation.Waiting);
             products.Add(id, product);
@@ -67,7 +67,8 @@ namespace LineWatch
             if (!TryGet(id, out var current)) { error = "등록되지 않은 상품입니다."; return false; }
             if (current.Location != expected) { error = "상품의 현재 상태가 요청 시점과 다릅니다."; return false; }
             if (expected != ProductLocation.Waiting && expected != ProductLocation.Input && expected != ProductLocation.Scara &&
-                expected != ProductLocation.Handoff && expected != ProductLocation.Fanuc && expected != ProductLocation.OutfeedA && expected != ProductLocation.OutfeedB)
+                expected != ProductLocation.Handoff && expected != ProductLocation.Fanuc && expected != ProductLocation.OutfeedA && expected != ProductLocation.OutfeedB &&
+                expected != ProductLocation.OutfeedC && expected != ProductLocation.MainConveyor && expected != ProductLocation.Receiving && !IsPacking(expected))
             { error = "완료/제거/손실 확정 이력은 다시 정리하지 않습니다."; return false; }
             product = new ProductRecord(id, current.Destination, ProductLocation.Lost, expected, reason.Trim());
             products[id] = product;
@@ -91,16 +92,27 @@ namespace LineWatch
                 return product.Location == ProductLocation.Waiting || product.Location == ProductLocation.Input || product.Location == ProductLocation.Handoff;
             switch (product.Location)
             {
-                case ProductLocation.Waiting: return next == ProductLocation.Input;
+                case ProductLocation.Waiting: return next == ProductLocation.Input || next == ProductLocation.Receiving;
+                case ProductLocation.Receiving: return next == ProductLocation.Waiting;
                 case ProductLocation.Input: return next == ProductLocation.Scara;
-                case ProductLocation.Scara: return next == ProductLocation.Handoff;
+                case ProductLocation.Scara: return next == ProductLocation.Handoff || next == ProductLocation.MainConveyor;
+                case ProductLocation.MainConveyor: return next == ProductLocation.Handoff;
                 case ProductLocation.Handoff: return next == ProductLocation.Fanuc;
-                case ProductLocation.Fanuc: return next == (product.Destination == ProductDestination.A ? ProductLocation.OutputA : ProductLocation.OutputB) ||
-                    next == (product.Destination == ProductDestination.A ? ProductLocation.OutfeedA : ProductLocation.OutfeedB);
-                case ProductLocation.OutfeedA: return next == ProductLocation.OutputA;
-                case ProductLocation.OutfeedB: return next == ProductLocation.OutputB;
+                case ProductLocation.Fanuc: return next == OutputFor(product.Destination) || next == OutfeedFor(product.Destination);
+                case ProductLocation.OutfeedA: return next == ProductLocation.OutputA || next == ProductLocation.PackingA;
+                case ProductLocation.PackingA: return product.Destination == ProductDestination.A && next == ProductLocation.OutputA;
+                case ProductLocation.OutfeedB: return next == ProductLocation.OutputB || next == ProductLocation.PackingB;
+                case ProductLocation.OutfeedC: return next == ProductLocation.OutputC || next == ProductLocation.PackingC;
+                case ProductLocation.PackingB: return product.Destination == ProductDestination.B && next == ProductLocation.OutputB;
+                case ProductLocation.PackingC: return product.Destination == ProductDestination.C && next == ProductLocation.OutputC;
                 default: return false;
             }
         }
+        internal static ProductLocation OutfeedFor(ProductDestination d)=>d==ProductDestination.A?ProductLocation.OutfeedA:d==ProductDestination.B?ProductLocation.OutfeedB:ProductLocation.OutfeedC;
+        internal static ProductLocation PackingFor(ProductDestination d)=>d==ProductDestination.A?ProductLocation.PackingA:d==ProductDestination.B?ProductLocation.PackingB:ProductLocation.PackingC;
+        internal static ProductLocation OutputFor(ProductDestination d)=>d==ProductDestination.A?ProductLocation.OutputA:d==ProductDestination.B?ProductLocation.OutputB:ProductLocation.OutputC;
+        internal static bool IsPacking(ProductLocation l)=>l==ProductLocation.PackingA || l==ProductLocation.PackingB || l==ProductLocation.PackingC;
+        internal static bool IsOutfeed(ProductLocation l)=>l==ProductLocation.OutfeedA || l==ProductLocation.OutfeedB || l==ProductLocation.OutfeedC;
+        internal static bool IsOutput(ProductLocation l)=>l==ProductLocation.OutputA || l==ProductLocation.OutputB || l==ProductLocation.OutputC;
     }
 }

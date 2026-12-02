@@ -60,6 +60,10 @@ namespace LineWatch
         public string LastAcknowledgedFaultProductId { get; private set; }
         public event Action<string> Faulted;
         public int Count => flow.Count;
+        public int ResidentProductCount
+        {
+            get { int count = 0; foreach (var id in products.Keys) if (flow.TryGet(id, out var record) && !Terminal(record.Location)) count++; return count; }
+        }
         public string InputProductId => flow.InputProductId;
         public string ScaraProductId => flow.ScaraProductId;
         public string HandoffProductId => flow.HandoffProductId;
@@ -79,6 +83,14 @@ namespace LineWatch
         {
             cellGate = new CellCommandGate(this);
             cellController = GetComponent<CellRunController>();
+            processLayout = GetComponent<FactoryProcessLayout>();
+            processController = GetComponent<FactoryProcessController>();
+            if (processLayout != null)
+            {
+                scaraGripper = processLayout.SupplyRobot.GetComponent<RobotGripper>();
+                fanucGripper = processLayout.Classifier.GetComponent<RobotGripper>();
+                return;
+            }
             if (layout == null) return;
             if (layout.Scara != null) scaraGripper = layout.Scara.GetComponent<RobotGripper>();
             if (layout.Fanuc != null) fanucGripper = layout.Fanuc.GetComponent<RobotGripper>();
@@ -93,7 +105,21 @@ namespace LineWatch
         public bool TryRegister(GrippableItem item, string id, ProductDestination destination, out string error)
         {
             if (!cellGate.CanIssue(null, out error)) return false;
+            return Register(item, id, destination, out error);
+        }
+
+        // A running continuous cell may append supply; public/manual registration remains gated.
+        internal bool TryRegisterAutomaticSupply(CellRunController owner, GrippableItem item, string id, ProductDestination destination, out string error)
+        {
+            if (!cellGate.IsManagedBy(owner) || !owner.IsAutomaticContinuous || !owner.AllowsConveyorTransport)
+            { error = "정상 연속 운전 셀만 뒤쪽 공급 대기열에 등록할 수 있습니다."; return false; }
+            return Register(item, id, destination, out error);
+        }
+
+        private bool Register(GrippableItem item, string id, ProductDestination destination, out string error)
+        {
             if (!Ready(out error)) return false;
+            if(destination==ProductDestination.C){error="이전 두 로봇 셀은 A/B 목적지만 지원합니다.";return false;}
             if (item == null || !item.IsReady || item.Owner != null || item.IsTracked)
             { error = "활성 상태의 미보유·미등록 상품이 필요합니다."; return false; }
             if (item.transform.IsChildOf(layout.Scara.transform) || item.transform.IsChildOf(layout.Fanuc.transform))
@@ -253,10 +279,11 @@ namespace LineWatch
         // Called only after the gripper has passed its physical readiness/alignment checks.
         internal bool TryCommitGrip(GrippableItem item, RobotGripper gripper, out string error)
         {
+            if (processLayout != null) return CommitFactoryGrip(item,gripper,out error);
             if (!Ready(out error) || !Bound(item, out error)) return false;
             bool isScara = gripper == scaraGripper;
             if (!isScara && gripper != fanucGripper) { error = "이 셀의 로봇만 등록 상품을 집을 수 있습니다."; return false; }
-            if (!At(item, isScara ? layout.InputStop : layout.HandoffPoint))
+            if (!At(item, isScara ? layout.InputStop : layout.FanucPickupPoint))
             { error = "상품이 지정된 집기 지점에 정렬되지 않았습니다."; return false; }
             return flow.TryTransfer(item.ProductId, isScara ? ProductLocation.Input : ProductLocation.Handoff,
                 isScara ? ProductLocation.Scara : ProductLocation.Fanuc, out _, out error);
@@ -265,6 +292,7 @@ namespace LineWatch
         // Commit before ClearHeld; a rejected release preserves both the physical and logical owner.
         internal bool TryCommitRelease(GrippableItem item, RobotGripper gripper, out string error)
         {
+            if (processLayout != null) return CommitFactoryRelease(item,gripper,out error);
             if (!Ready(out error) || !Bound(item, out error)) return false;
             bool isScara = gripper == scaraGripper;
             if ((!isScara && gripper != fanucGripper) || item.Owner != gripper || gripper.HeldItem != item)
@@ -276,12 +304,13 @@ namespace LineWatch
             if (!flow.TryTransfer(item.ProductId, isScara ? ProductLocation.Scara : ProductLocation.Fanuc,
                 isScara ? ProductLocation.Handoff : FanucDropLocation(record.Destination), out _, out error)) return false;
             if (!isScara && layout.HasConveyors) RegisterOutfeed(item, record.Destination);
+            if (isScara && layout.HasHandoffConveyor) RegisterHandoff(item);
             return true;
         }
 
         internal void OwnerCleared(GrippableItem item)
         {
-            if (flow.TryGet(item.ProductId, out var record) && (record.Location == ProductLocation.Scara || record.Location == ProductLocation.Fanuc))
+            if (flow.TryGet(item.ProductId, out var record) && (record.Location == ProductLocation.Scara || record.Location == ProductLocation.Fanuc || ProductRegistry.IsPacking(record.Location)))
                 Fault("상품 " + record.Id + "의 실제 보유가 기록 갱신 없이 해제되었습니다.", record.Id);
         }
 
@@ -292,6 +321,11 @@ namespace LineWatch
 
         private void LateUpdate()
         {
+            if(processLayout!=null && products.Count>0)
+            {
+                if(!CheckFactoryPhysicalState(out var factoryError,out var factoryId))Fault(factoryError,factoryId);
+                return;
+            }
             if (IsFaulted || products.Count == 0) return;
             if (!TryCheckPhysicalState(out var error, out var productId)) Fault(error, productId);
         }
@@ -303,6 +337,7 @@ namespace LineWatch
 
         internal bool TryCheckPhysicalState(out string error, out string productId)
         {
+            if (processLayout != null) return CheckFactoryPhysicalState(out error,out productId);
             error = null; productId = null;
             if (!isActiveAndEnabled || !Wired) { error = "셀의 상품 추적 연결이 유효하지 않습니다."; return false; }
             foreach (var pair in products)
@@ -311,6 +346,8 @@ namespace LineWatch
                 productId = record.Id;
                 var item = pair.Value.Item;
                 if (!CheckOutfeedEvidence(record, item, out error)) return false;
+                if (!CheckIncomingEvidence(record, item, out error)) return false;
+                if (!CheckHandoffEvidence(record, item, out error)) return false;
                 if (Terminal(record.Location))
                 {
                     if (record.Location == ProductLocation.Lost && (item != null || pair.Value.OriginalObject != null))
@@ -324,7 +361,7 @@ namespace LineWatch
                 var owner = record.Location == ProductLocation.Scara ? scaraGripper : record.Location == ProductLocation.Fanuc ? fanucGripper : null;
                 if (item.Owner != owner || owner != null && owner.HeldItem != item)
                 { error = "상품 " + record.Id + "의 보유 기록과 실제 집게가 다릅니다."; return false; }
-                var station = record.Location == ProductLocation.Input ? layout.InputStop : record.Location == ProductLocation.Handoff ? layout.HandoffPoint : null;
+                var station = record.Location == ProductLocation.Input ? layout.InputStop : record.Location == ProductLocation.Handoff && !layout.HasHandoffConveyor ? layout.HandoffPoint : null;
                 if (station != null && !At(item, station)) { error = "상품 " + record.Id + "이 기록된 정지점에서 벗어났습니다."; return false; }
             }
             productId = null;
@@ -376,16 +413,18 @@ namespace LineWatch
 
         private static bool At(GrippableItem item, Transform point) => Vector3.Distance(item.Body.position, point.position) <= RobotGripper.PositionToleranceMetres &&
             RobotGripper.RotationError(item.Body.rotation, point.rotation) <= RobotGripper.RotationToleranceDegrees;
-        private static bool Terminal(ProductLocation location) => location == ProductLocation.OutputA || location == ProductLocation.OutputB || location == ProductLocation.Removed || location == ProductLocation.Lost;
+        private static bool Terminal(ProductLocation location) => ProductRegistry.IsOutput(location) || location == ProductLocation.Removed || location == ProductLocation.Lost;
         private bool Wired => layout != null && layout.gameObject == gameObject && scaraGripper != null && fanucGripper != null &&
             scaraGripper.Scara == layout.Scara && fanucGripper.Fanuc == layout.Fanuc && layout.Scara.transform.IsChildOf(layout.transform) && layout.Fanuc.transform.IsChildOf(layout.transform) &&
             layout.InputStop != null && layout.HandoffPoint != null && layout.OutputA != null && layout.OutputB != null;
         private void Fault(string reason, string productId = null)
         {
+            if(processLayout!=null && productId!=null)factoryUncertain.Add(productId);
             if (IsFaulted) return;
             IsFaulted = true; FaultReason = reason; FaultProductId = productId;
             if (scaraGripper != null) scaraGripper.Stop();
             if (fanucGripper != null) fanucGripper.Stop();
+            if (processController != null) processController.LatchFault(reason);
             Faulted?.Invoke(FaultReason);
         }
         private void OnDisable() { if (Application.isPlaying && flow.Count > 0) Fault("상품 추적 관리자가 비활성화되었습니다."); }

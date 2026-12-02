@@ -17,9 +17,17 @@ namespace LineWatch
             public bool ReleasedForTravel, Dispatched;
             public DateTime? DispatchedUtc;
             public float ExitError;
+            public Vector3[] Points;
+            public int Next;
+            public float Progress;
         }
         private readonly Dictionary<string, OutfeedRun> outfeeds = new Dictionary<string, OutfeedRun>();
+        private FactorySupplyLine outfeedLine;
         public bool HasPendingOutfeed => outfeeds.Values.Any(r => IsOutfeedRecord(r.Id));
+        public int DispatchedOutfeedCount
+        {
+            get { int count = 0; foreach (var run in outfeeds.Values) if (run.Dispatched) count++; return count; }
+        }
         public bool WasDispatched(string id) => outfeeds.TryGetValue(id, out var r) && r.Dispatched;
         public sealed class OutfeedReceipt
         {
@@ -45,9 +53,13 @@ namespace LineWatch
         }
         private void RegisterOutfeed(GrippableItem item, ProductDestination destination)
         {
+            if (layout.HasSharedSupply && outfeedLine == null) outfeedLine = FindFirstObjectByType<FactorySupplyLine>();
+            var exit = (destination == ProductDestination.A ? layout.OutputAExit : layout.OutputBExit).position;
+            var route = layout.OutfeedRoute(destination).Select(t => t.position).ToList();
+            if (route.Count == 0 || Vector3.Distance(route[route.Count-1],exit) > .00001f) route.Add(exit);
             outfeeds.Add(item.ProductId, new OutfeedRun { Id = item.ProductId, Destination = destination,
                 Start = item.Body.position, Expected = item.Body.position,
-                Exit = (destination == ProductDestination.A ? layout.OutputAExit : layout.OutputBExit).position });
+                Exit = exit, Points = route.ToArray() });
         }
         private bool CheckOutfeedEvidence(ProductRecord record, GrippableItem item, out string error)
         {
@@ -74,6 +86,7 @@ namespace LineWatch
             if (!cellGate.IsManagedBy(owner) || !owner.AllowsConveyorTransport || !Ready(out error))
             { error = error ?? "정상 Running 셀만 벨트를 운전합니다."; return false; }
             if (layout.OutputAExit == null || layout.OutputBExit == null) { error = "출구 끝점 연결이 필요합니다."; return false; }
+            if (!AdvanceHandoff(owner,seconds,out error)) return false;
             foreach (var run in outfeeds.Values)
             {
                 if (!IsOutfeedRecord(run.Id) || !run.ReleasedForTravel) continue;
@@ -90,14 +103,18 @@ namespace LineWatch
                     continue;
                 }
                 float step = ConveyorSpeedMetresPerSecond * seconds;
-                float progress = Vector3.Distance(run.Start, item.Body.position);
+                float progress = run.Progress;
                 foreach (var ahead in outfeeds.Values.Where(r => r != run && r.Destination == run.Destination && IsOutfeedRecord(r.Id)))
                 {
-                    float aheadProgress = Vector3.Distance(ahead.Start, ahead.Expected);
+                    float aheadProgress = ahead.Progress;
                     if (aheadProgress > progress) step = Mathf.Min(step, Mathf.Max(0, aheadProgress - progress - ConveyorPitchMetres));
                 }
-                run.Expected = Vector3.MoveTowards(item.Body.position, run.Exit, step);
+                var target = run.Points[run.Next];
+                step = Mathf.Min(step,Vector3.Distance(item.Body.position,target));
+                if (outfeedLine != null) step = outfeedLine.LimitTravel(item,item.Body.position,(target-item.Body.position).normalized,step);
+                run.Expected = Vector3.MoveTowards(item.Body.position, target, step); run.Progress += step;
                 item.Body.MovePosition(run.Expected);
+                if (Vector3.Distance(run.Expected,target) < .00001f && run.Next < run.Points.Length-1) run.Next++;
             }
             if (!owner.IsAutomaticContinuous) return true;
             var waiting = flow.WaitingSnapshot();
@@ -106,8 +123,13 @@ namespace LineWatch
             {
                 if (!TryGetItem(waiting[i], out var item) || !item.IsReady || item.Owner != null)
                 { error = "대기 벨트의 원래 상품이 유효하지 않습니다: " + waiting[i]; return false; }
+                if (incoming.ContainsKey(waiting[i]))
+                {
+                    if (!AdvanceIncoming(item, seconds, out error)) return false;
+                    continue;
+                }
                 float offset = (i + (prefeed ? 0 : 1)) * ConveyorPitchMetres;
-                Vector3 target = layout.InputStop.position + Vector3.right * offset;
+                Vector3 target = layout.InputStop.position + layout.InfeedUpstream * offset;
                 item.Body.MovePosition(Vector3.MoveTowards(item.Body.position, target, ConveyorSpeedMetresPerSecond * seconds));
                 item.Body.MoveRotation(Quaternion.RotateTowards(item.Body.rotation, layout.InputStop.rotation, 90 * seconds));
             }

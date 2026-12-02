@@ -1,0 +1,51 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+  <Style src="FactoryOperations.uss" />
+  <ui:VisualElement name="dashboard" picking-mode="Ignore">
+    <ui:VisualElement class="backplate back-top" picking-mode="Ignore"/><ui:VisualElement class="backplate back-bottom" picking-mode="Ignore"/>
+    <ui:VisualElement class="backplate back-left" picking-mode="Ignore"/><ui:VisualElement class="backplate back-right" picking-mode="Ignore"/>
+    <ui:VisualElement class="header">
+      <ui:VisualElement class="brand"><ui:Label text="LW" class="brand-mark"/><ui:VisualElement><ui:Label text="LINEWATCH" class="brand-title"/><ui:Label text="FACTORY OPERATIONS  /  DIGITAL TWIN" class="eyebrow"/></ui:VisualElement></ui:VisualElement>
+      <ui:VisualElement class="header-status"><ui:VisualElement name="cell-led" class="led"/><ui:Label name="cell-state" text="연결 준비" class="state-title"/></ui:VisualElement>
+      <ui:Label text="가상 설비 · 훈련 모드" class="simulation-badge"/><ui:Label name="clock" class="clock"/>
+    </ui:VisualElement>
+    <ui:VisualElement name="world-viewport" picking-mode="Ignore" />
+    <ui:VisualElement class="sidebar panel">
+      <ui:Label text="ASSET HEALTH" class="eyebrow"/><ui:Label text="설비 상태" class="section-title"/>
+      <ui:Label name="factory-summary" class="muted"/>
+      <ui:VisualElement name="cell-selector"/>
+      <ui:Label name="selected-summary" class="muted wrap"/>
+      <ui:VisualElement name="equipment-list"/>
+      <ui:VisualElement class="connection"><ui:Label text="DATA CONNECTION" class="eyebrow"/><ui:Label name="connection" text="로컬 시뮬레이션"/><ui:Label name="connection-detail" class="muted wrap"/></ui:VisualElement>
+      <ui:VisualElement class="legend"><ui:Label text="● 정상   ◆ 대기/주의   ▲ 고장" class="muted"/><ui:Label text="색상과 상태 문구를 함께 확인하세요." class="muted wrap"/></ui:VisualElement>
+      <ui:Label text="창고 소품은 배경 모형이며 물류 집계에서 제외됩니다." class="footnote wrap"/>
+    </ui:VisualElement>
+    <ui:VisualElement class="kpis">
+      <ui:VisualElement class="metric"><ui:Label text="DISPATCHED / 누적 배출" class="eyebrow"/><ui:Label name="kpi-completed" class="metric-value"/><ui:Label name="kpi-destinations" class="muted"/></ui:VisualElement>
+      <ui:VisualElement class="metric"><ui:Label text="WORK IN PROGRESS" class="eyebrow"/><ui:Label name="kpi-wip" class="metric-value"/><ui:Label name="kpi-waiting" class="muted"/></ui:VisualElement>
+      <ui:VisualElement class="metric"><ui:Label text="OUTPUT / 운전 분당 배출" class="eyebrow"/><ui:Label name="kpi-rate" class="metric-value"/><ui:Label text="실제 출구 도착 기준" class="muted"/></ui:VisualElement>
+      <ui:VisualElement class="metric"><ui:Label text="MAINTENANCE / 복구" class="eyebrow"/><ui:Label name="kpi-repairs" class="metric-value"/><ui:Label name="kpi-uptime" class="muted"/></ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement class="camera-tools"><ui:Label text="LIVE 3D" class="live-tag"/><ui:Button name="view-overview" text="전체"/><ui:Button name="view-cell" text="로봇"/><ui:Button name="view-output" text="출구"/></ui:VisualElement>
+    <ui:Label name="viewport-caption" class="viewport-caption"/>
+    <ui:VisualElement class="products panel">
+      <ui:VisualElement class="section-row"><ui:Label text="PRODUCT TRACE / CARTON-01 · 70mm" class="eyebrow"/><ui:Label name="product-summary" class="muted"/></ui:VisualElement>
+      <ui:VisualElement class="table-head"><ui:Label text="상품 ID" class="col-id"/><ui:Label text="목적지" class="col-destination"/><ui:Label text="현재 위치 / 처리 상태" class="col-state"/></ui:VisualElement>
+      <ui:ScrollView name="product-rows" mode="Vertical"/>
+    </ui:VisualElement>
+    <ui:VisualElement class="right panel">
+      <ui:VisualElement class="section-row"><ui:Label text="ALARM CENTER" class="eyebrow"/><ui:Label name="alarm-chip" text="정상" class="alarm-chip"/></ui:VisualElement>
+      <ui:Label name="alarm-title" text="진행 중인 알람이 없습니다" class="alarm-title wrap"/>
+      <ui:Label name="alarm-device" class="accent"/>
+      <ui:Label name="alarm-detail" class="alarm-detail wrap"/>
+      <ui:Label name="next-incident" class="countdown"/>
+      <ui:VisualElement class="timer-track"><ui:VisualElement name="timer-fill"/></ui:VisualElement>
+      <ui:Label name="repair-step" class="muted wrap"/>
+      <ui:Button name="remedy" text="1. 원인 조치" class="remedy"/>
+      <ui:Button name="recover" text="2. 고장 해제 · 운전 재개" class="primary"/>
+      <ui:Label name="action-result" class="action-result wrap"/>
+      <ui:VisualElement class="divider"/><ui:Label text="CELL CONTROL" class="eyebrow"/>
+      <ui:VisualElement class="controls"><ui:Button name="start" text="시작 / 재개"/><ui:Button name="pause" text="일시정지"/><ui:Button name="stop" text="정지"/></ui:VisualElement>
+      <ui:Label text="RECENT EVENTS" class="eyebrow events-title"/><ui:ScrollView name="event-list" mode="Vertical"/>
+    </ui:VisualElement>
+  </ui:VisualElement>
+</ui:UXML>

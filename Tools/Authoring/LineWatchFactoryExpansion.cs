@@ -34,7 +34,7 @@ public static class LineWatchFactoryExpansion
         var wood = OwnMaterial("FactoryWood", new Color(.36f,.22f,.11f), .1f);
         var walkway = OwnMaterial("FactoryWalkway", new Color(.14f,.25f,.24f), .15f);
         var floor = Find(l.transform, "Floor"); Undo.RecordObject(floor, "Factory floor");
-        floor.position = new Vector3(.7f,-.04f,-.35f); floor.localScale = new Vector3(7.2f,.08f,5.8f);
+        floor.position = new Vector3(.7f,-.04f,-.60f); floor.localScale = new Vector3(9.6f,.08f,7.6f);
 
         var deck = Find(l.transform, "BeltDeck"); Undo.RecordObject(deck, "Long infeed");
         deck.position = l.InputStop.position + new Vector3(1.55f,-.012f-SurfaceDrop,0); deck.localScale = new Vector3(3.2f,.012f,.16f);
@@ -86,9 +86,9 @@ public static class LineWatchFactoryExpansion
         var cartonSource=AssetDatabase.LoadAssetAtPath<GameObject>("Packages/io.realvirtual.starter/Assets/3DPrefabs/CartonBox.prefab");
         var cartonMesh=cartonSource.GetComponentInChildren<MeshFilter>(true).sharedMesh;
         var cartonMaterial=cartonSource.GetComponentInChildren<MeshRenderer>(true).sharedMaterial;
-        for(int rack=0;rack<2;rack++)
+        for(int rack=0;rack<4;rack++)
         {
-            Vector3 origin=new Vector3(-2.05f+1.35f*rack,0,-2.35f);
+            Vector3 origin=rack<2 ? new Vector3(-2.05f+1.35f*rack,0,-2.35f) : new Vector3(1.65f+(rack-2)*1.35f,0,-3.35f);
             for(int side=0;side<2;side++) for(int depth=0;depth<2;depth++)
                 Box(root.transform,"Rack_Post",origin+new Vector3((side-.5f)*1.05f,1.05f,(depth-.5f)*.50f),new Vector3(.045f,2.1f,.045f),navy);
             for(int level=0;level<3;level++)
@@ -104,6 +104,15 @@ public static class LineWatchFactoryExpansion
         for(int i=0;i<3;i++) Box(root.transform,"Pallet_Bearer",new Vector3(2.95f,.055f,-2.50f+i*.25f),new Vector3(.50f,.09f,.07f),wood);
         for(int row=0;row<2;row++) for(int col=0;col<2;col++) Mesh(root.transform,"Dispatch_Carton_VisualOnly",cartonMesh,cartonMaterial,
             new Vector3(2.82f+col*.27f,.25f,-2.38f+row*.29f),new Vector3(.25f,.22f,.27f));
+        foreach(float x in new[]{-3.7f,5.15f}) Box(root.transform,"Factory_Outer_Column",new Vector3(x,1.65f,-4.05f),new Vector3(.14f,3.3f,.14f),navy);
+        Box(root.transform,"Factory_Outer_Beam",new Vector3(.725f,3.22f,-4.05f),new Vector3(8.99f,.16f,.14f),navy);
+        Box(root.transform,"Rear_Service_Walkway",new Vector3(.7f,.005f,-3.95f),new Vector3(8.5f,.01f,.45f),walkway);
+        for(int i=0;i<3;i++)
+        {
+            var cabinet=Box(root.transform,"Utility_Cabinet_VisualOnly",new Vector3(4.6f,.68f,-2.6f+i*.48f),new Vector3(.38f,1.35f,.40f),steel);
+            Box(root.transform,"Cabinet_Door_VisualOnly",cabinet.transform.position+new Vector3(-.20f,.02f,0),new Vector3(.015f,1.15f,.32f),navy);
+        }
+        for(int i=0;i<3;i++) Box(root.transform,"Dispatch_Bay_Marking",new Vector3(3.9f+i*.45f,.015f,-.55f),new Vector3(.025f,.01f,2.8f),yellow);
 
         var parcel=CreateParcel(cartonMesh,cartonMaterial,amber);
         var layoutFields=new SerializedObject(l); layoutFields.FindProperty("productPrefab").objectReferenceValue=parcel.GetComponent<GrippableItem>(); layoutFields.ApplyModifiedProperties();
@@ -139,9 +148,46 @@ public static class LineWatchFactoryExpansion
         FitCamera(camera,l.transform);
         Undo.CollapseUndoOperations(group); EditorSceneManager.MarkSceneDirty(scene); AssetDatabase.SaveAssets();
         Require(EditorSceneManager.SaveScene(scene),"Scene save failed.");
-        return new { applied=true, floorMetres=new[]{7.2f,5.8f}, infeedLengthMetres=3.2f, oldInfeedLengthMetres=.8f,
+        return new { applied=true, floorMetres=new[]{9.6f,7.6f}, infeedLengthMetres=3.2f, oldInfeedLengthMetres=.8f,
             parcelPrefab=ParcelPath, parcelBodyMetres=new[]{.07f,.055f,.055f}, gripFramesUnchanged=true,
             modelOnlyVendorScripts=0, scene=scene.path };
+    }
+
+    public static object BuildOperations()
+    {
+        Build();
+        var scene=SceneManager.GetActiveScene(); var l=UnityEngine.Object.FindFirstObjectByType<LineWatchCellLayout>();
+        foreach(var a in l.GetComponentsInChildren<RotaryAxis>(true))
+        {
+            float before=a.transform.IsChildOf(l.Scara.transform)?90:60, desired=before*2;
+            Require(a.SpeedDegreesPerSecond==before || a.SpeedDegreesPerSecond==desired,"Unexpected axis profile: "+a.name);
+            var fields=new SerializedObject(a);fields.FindProperty("speedDegreesPerSecond").floatValue=desired;fields.ApplyModifiedProperties();
+        }
+        var slide=new SerializedObject(l.Scara.Axis3);slide.FindProperty("speedMetresPerSecond").floatValue=.3f;slide.ApplyModifiedProperties();
+        const string fontPath="Assets/05.UI/FactoryKorean.asset";
+        var fontAsset=AssetDatabase.LoadAssetAtPath<UnityEngine.TextCore.Text.FontAsset>(fontPath);
+        if(fontAsset==null)
+        {
+            var font=AssetDatabase.LoadAssetAtPath<Font>("Assets/05.UI/Fonts/NanumGothic-Regular.ttf");
+            fontAsset=UnityEngine.TextCore.Text.FontAsset.CreateFontAsset(font,48,6,UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA,1024,1024,UnityEngine.TextCore.Text.AtlasPopulationMode.Dynamic,true);
+            fontAsset.name="FactoryKorean";AssetDatabase.CreateAsset(fontAsset,fontPath);
+            AssetDatabase.AddObjectToAsset(fontAsset.material,fontAsset);
+            foreach(var texture in fontAsset.atlasTextures) AssetDatabase.AddObjectToAsset(texture,fontAsset);
+        }
+        const string panelPath="Assets/05.UI/FactoryPanel.asset";
+        var panel=AssetDatabase.LoadAssetAtPath<UnityEngine.UIElements.PanelSettings>(panelPath);
+        if(panel==null){panel=ScriptableObject.CreateInstance<UnityEngine.UIElements.PanelSettings>();AssetDatabase.CreateAsset(panel,panelPath);}
+        panel.scaleMode=UnityEngine.UIElements.PanelScaleMode.ScaleWithScreenSize;panel.referenceResolution=new Vector2Int(1440,810);panel.match=.5f;panel.sortingOrder=20;
+        panel.themeStyleSheet=AssetDatabase.LoadAssetAtPath<UnityEngine.UIElements.ThemeStyleSheet>("Assets/05.UI/FactoryTheme.tss");EditorUtility.SetDirty(panel);
+        var doc=l.GetComponent<UnityEngine.UIElements.UIDocument>(); if(doc==null)doc=Undo.AddComponent<UnityEngine.UIElements.UIDocument>(l.gameObject);
+        var ui=new SerializedObject(doc);ui.FindProperty("m_PanelSettings").objectReferenceValue=panel;
+        ui.FindProperty("sourceAsset").objectReferenceValue=AssetDatabase.LoadAssetAtPath<UnityEngine.UIElements.VisualTreeAsset>("Assets/05.UI/FactoryOperations.uxml");ui.ApplyModifiedProperties();
+        if(l.GetComponent<CellIncidentDirector>()==null)Undo.AddComponent<CellIncidentDirector>(l.gameObject);
+        var hud=l.GetComponent<FactoryOperationsHud>();if(hud==null)hud=Undo.AddComponent<FactoryOperationsHud>(l.gameObject);
+        var hudFields=new SerializedObject(hud);hudFields.FindProperty("interfaceFont").objectReferenceValue=fontAsset;hudFields.ApplyModifiedProperties();
+        var demo=new SerializedObject(l.GetComponent<CellPlayDemo>());demo.FindProperty("runOnPlay").boolValue=true;demo.FindProperty("continuous").boolValue=true;demo.FindProperty("residentProducts").intValue=8;demo.ApplyModifiedProperties();
+        AssetDatabase.SaveAssets();EditorSceneManager.MarkSceneDirty(scene);Require(EditorSceneManager.SaveScene(scene),"Operations save failed.");
+        return new { applied=true, floor=new[]{9.6f,7.6f}, speedFromOriginal=6, ui=true, residentTarget=8, incidentSeconds=120 };
     }
 
     private static GameObject CreateParcel(UnityEngine.Mesh mesh, UnityEngine.Material material, UnityEngine.Material tabMaterial)
