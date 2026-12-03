@@ -15,6 +15,11 @@ namespace LineWatch
             public Vector3[] Starts,Targets;
             public float Progress,Length;
             public GameObject Cart;
+            public bool Returning;
+            public Transform ReceivingStation;
+            public Vector3 AnchorTarget;
+            public Quaternion StartRotation,TargetRotation;
+            public string Reason;
         }
         public sealed class MaterialReceipt
         {
@@ -24,17 +29,22 @@ namespace LineWatch
             public string ReleasedSlot {get;}
             public float PositionErrorMetres {get;}
             public DateTime ObservedUtc {get;}
-            internal MaterialReceipt(string id,string operation,string endpoint,string slot,float error)
-            {Id=id;Operation=operation;Endpoint=endpoint;ReleasedSlot=slot;PositionErrorMetres=error;ObservedUtc=DateTime.UtcNow;}
+            public string Reason {get;}
+            public ProductLocation? Source {get;}
+            internal MaterialReceipt(string id,string operation,string endpoint,string slot,float error,string reason=null,ProductLocation? source=null)
+            {Id=id;Operation=operation;Endpoint=endpoint;ReleasedSlot=slot;PositionErrorMetres=error;Reason=reason;Source=source;ObservedUtc=DateTime.UtcNow;}
         }
         private MaterialRun materialRun;
+        private readonly Queue<MaterialRun> recoveryReturns=new Queue<MaterialRun>();
         private readonly List<MaterialReceipt> materialReceipts=new List<MaterialReceipt>();
         public IReadOnlyList<MaterialReceipt> FactoryMaterialReceipts=>materialReceipts.AsReadOnly();
         public bool FactoryMaterialActive=>materialRun!=null;
+        internal bool FactoryMaterialRecoveryReturn=>materialRun!=null && materialRun.Returning;
         public int FactoryShippedCount=>Snapshot().Count(r=>ProductRegistry.IsOutput(r.Location) && factoryRuns[r.Id].Shipped && !factoryUncertain.Contains(r.Id));
-        public int FactoryOnsiteCompletedCount=>FactoryCompletedCount-FactoryShippedCount;
+        public int FactoryCompletedLostCount=>Snapshot().Count(r=>ProductRegistry.IsOutput(r.Location) && factoryRuns[r.Id].CompletedLost && !factoryUncertain.Contains(r.Id));
+        public int FactoryOnsiteCompletedCount=>FactoryCompletedCount-FactoryShippedCount-FactoryCompletedLostCount;
         public int FactoryReceivingCount=>Snapshot().Count(r=>r.Location==ProductLocation.Receiving);
-        public string FactoryMaterialStatus=>materialRun==null?null:materialRun.Inbound?"외곽 입고구 → 매거진 보충 중":materialRun.Destination+" 완료품 "+materialRun.Ids.Length+"개 출하 지점으로 이동 중";
+        public string FactoryMaterialStatus=>materialRun==null?null:materialRun.Returning?"보유 불일치 원본 → 매거진 재입고 중":materialRun.Inbound?"외곽 입고구 → 매거진 보충 중":materialRun.Destination+" 완료품 "+materialRun.Ids.Length+"개 출하 지점으로 이동 중";
 
         internal bool CanRefillFactory(FactoryProductKind kind,out string error)
         {
@@ -64,7 +74,7 @@ namespace LineWatch
             if(!flow.TryBeginReceiving(id,out error))return false;
             Receipt(id,ProductLocation.Receiving,null);
             var start=item.Body.position;var target=processLayout.SupplySlots[0].position;
-            materialRun=new MaterialRun{Inbound=true,Destination=product.Destination,Ids=new[]{id},Starts=new[]{start},Targets=new[]{target},Length=Vector3.Distance(start,target)};
+            materialRun=new MaterialRun{Inbound=true,Destination=product.Destination,Ids=new[]{id},Starts=new[]{start},Targets=new[]{target},Length=Vector3.Distance(start,target),ReceivingStation=processLayout.SupplySlots[0],AnchorTarget=target};
             materialRun.Cart=CreateFactoryCarrier(start);return true;
         }
         internal bool CanShipFactory(ProductDestination destination,out string error)
@@ -73,14 +83,14 @@ namespace LineWatch
             if(!Enum.IsDefined(typeof(ProductDestination),destination) || FactoryBranch(destination).ShippingExit==null)
             {error="연결된 목적지와 출하 지점을 확인하세요.";return false;}
             if(materialRun!=null){error="현재 물류 작업이 진행 중입니다.";return false;}
-            if(!Snapshot().Any(r=>r.Destination==destination && ProductRegistry.IsOutput(r.Location) && !factoryRuns[r.Id].Shipped))
+            if(!Snapshot().Any(r=>r.Destination==destination && ProductRegistry.IsOutput(r.Location) && !factoryRuns[r.Id].Shipped && !factoryRuns[r.Id].CompletedLost))
             {error="반출할 실제 완료품이 없습니다.";return false;}
             return true;
         }
         internal bool TryBeginFactoryShipment(FactoryProcessController owner,ProductDestination destination,out string error)
         {
             if(!FactoryAuthority(owner,out error) || !owner.IsStartingMaterialOperation || !CanShipFactory(destination,out error))return false;
-            var cargo=Snapshot().Where(r=>r.Destination==destination && ProductRegistry.IsOutput(r.Location) && !factoryRuns[r.Id].Shipped).ToArray();
+            var cargo=Snapshot().Where(r=>r.Destination==destination && ProductRegistry.IsOutput(r.Location) && !factoryRuns[r.Id].Shipped && !factoryRuns[r.Id].CompletedLost).ToArray();
             var starts=new List<Vector3>();
             foreach(var r in cargo)
             {
@@ -90,7 +100,7 @@ namespace LineWatch
             }
             var center=starts.Aggregate(Vector3.zero,(sum,p)=>sum+p)/starts.Count;
             var delta=FactoryBranch(destination).ShippingExit.position-center;
-            materialRun=new MaterialRun{Destination=destination,Ids=cargo.Select(r=>r.Id).ToArray(),Starts=starts.ToArray(),Targets=starts.Select(p=>p+delta).ToArray(),Length=delta.magnitude};
+            materialRun=new MaterialRun{Destination=destination,Ids=cargo.Select(r=>r.Id).ToArray(),Starts=starts.ToArray(),Targets=starts.Select(p=>p+delta).ToArray(),Length=delta.magnitude,AnchorTarget=FactoryBranch(destination).ShippingExit.position};
             materialRun.Cart=CreateFactoryCarrier(center);return true;
         }
         internal bool TryAdvanceFactoryMaterial(FactoryProcessController owner,float seconds,out string error)
@@ -104,6 +114,7 @@ namespace LineWatch
                 if(!TryGetItem(id,out var item) || !item.IsReady || item.Owner!=null || !AtFactory(item,factoryRuns[id].Expected))
                 {error="물류 상품 "+id+"의 원래 실물·현재 위치가 확인되지 않습니다.";return false;}
                 if(Vector3.Distance(item.Body.position,job.Targets[i])>.00001f)arrived=false;
+                if(job.Returning && RobotGripper.RotationError(item.Body.rotation,job.TargetRotation)>RobotGripper.RotationToleranceDegrees)arrived=false;
             }
             if(arrived)
             {
@@ -114,7 +125,7 @@ namespace LineWatch
                     {
                         if(!flow.TryAdmitReceived(id,out error))return false;
                         Receipt(id,ProductLocation.Waiting,null);
-                        materialReceipts.Add(new MaterialReceipt(id,"Received",processLayout.SupplySlots[0].name,null,distance));
+                        materialReceipts.Add(new MaterialReceipt(id,job.Returning?"Returned":"Received",job.ReceivingStation.name,null,distance,job.Reason));
                     }
                     else
                     {
@@ -122,7 +133,7 @@ namespace LineWatch
                         run.Shipped=true;run.StorageSlot=null;Destroy(item.gameObject);
                     }
                 }
-                Destroy(job.Cart);materialRun=null;return true;
+                Destroy(job.Cart);materialRun=recoveryReturns.Count>0?recoveryReturns.Dequeue():null;return true;
             }
             job.Progress=Mathf.Min(job.Length,job.Progress+ConveyorSpeedMetresPerSecond*seconds);
             float fraction=job.Length>.000001f?job.Progress/job.Length:1;Vector3 centerNow=Vector3.zero;
@@ -130,6 +141,7 @@ namespace LineWatch
             {
                 string id=job.Ids[i];TryGetItem(id,out var item);var run=factoryRuns[id];
                 run.Expected.position=Vector3.Lerp(job.Starts[i],job.Targets[i],fraction);item.Body.MovePosition(run.Expected.position);centerNow+=run.Expected.position;
+                if(job.Returning){run.Expected.rotation=Quaternion.Slerp(job.StartRotation,job.TargetRotation,fraction);item.Body.MoveRotation(run.Expected.rotation);}
             }
             if(job.Cart!=null)job.Cart.transform.position=centerNow/job.Ids.Length+Vector3.down*.09f;
             return true;

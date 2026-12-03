@@ -19,6 +19,8 @@ namespace LineWatch
             public float Distance,Length;
             public bool Released;
             public bool Shipped;
+            public bool CompletedLost;
+            public int ReceiptStart;
         }
         private readonly Dictionary<string,FactoryRun> factoryRuns=new Dictionary<string,FactoryRun>();
         private readonly HashSet<string> factoryUncertain=new HashSet<string>();
@@ -35,6 +37,7 @@ namespace LineWatch
         private readonly List<FactoryTransferReceipt> factoryTransfers=new List<FactoryTransferReceipt>();
         public IReadOnlyList<FactoryTransferReceipt> FactoryTransfers=>factoryTransfers.AsReadOnly();
         public int FactoryUncertainCount=>factoryUncertain.Count;
+        public int FactoryLostCount=>Snapshot().Count(r=>r.Location==ProductLocation.Lost && !factoryUncertain.Contains(r.Id));
         public int FactoryCompletedCount=>Snapshot().Count(r=>ProductRegistry.IsOutput(r.Location) && !factoryUncertain.Contains(r.Id));
         public int FactoryResidentCount=>Snapshot().Count(r=>!Terminal(r.Location) && !factoryUncertain.Contains(r.Id));
         public int FactoryRawStockCount=>Snapshot().Count(r=>r.Location==ProductLocation.Waiting || r.Location==ProductLocation.Input);
@@ -196,6 +199,19 @@ namespace LineWatch
             foreach(var pair in products)
             {
                 string reason=null;var item=pair.Value.Item;flow.TryGet(pair.Key,out var record);var run=factoryRuns[pair.Key];
+                if(record.Location==ProductLocation.Lost)
+                {
+                    if(item!=null || pair.Value.OriginalObject!=null || run.StorageSlot!=null || flow.InputProductId==pair.Key || flow.ScaraProductId==pair.Key || flow.FanucProductId==pair.Key || flow.PackingProductId(record.Destination)==pair.Key || flow.HandoffProductId==pair.Key || flow.WaitingSnapshot().Contains(pair.Key) ||
+                        factoryMain.Contains(pair.Key) || factoryBranches[record.Destination].Contains(pair.Key))
+                    {id=pair.Key;error="손실 확정 ID의 원본 삭제/예약 반환/FIFO 제거 기록이 맞지 않습니다.";return false;}
+                    continue;
+                }
+                if(run.CompletedLost)
+                {
+                    if(item!=null || pair.Value.OriginalObject!=null || run.StorageSlot!=null)
+                    {id=pair.Key;error="완료품 손실 확정의 원본 삭제/슬롯 반환 기록이 맞지 않습니다.";return false;}
+                    continue;
+                }
                 if(run.Shipped)
                 {
                     if(item!=null && item.Owner!=null){id=pair.Key;error="반출 완료 상품이 보유되어 있습니다.";return false;}

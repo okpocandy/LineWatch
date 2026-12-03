@@ -31,3 +31,9 @@
 .status-running { color: rgb(125, 224, 164); }
 .status-wait { color: rgb(244, 204, 116); }
 .status-fault { color: rgb(255, 155, 151); }
+.factory-recovery { border-top-width: 1px; border-top-color: rgb(86, 106, 120); padding-top: 6px; margin-top: 6px; }
+.factory-recovery-status { font-size: 15px; white-space: normal; }
+.factory-recovery-reason { flex-grow: 1; min-width: 420px; min-height: 34px; margin-right: 12px; margin-top: 3px; margin-bottom: 3px; }
+.factory-recovery-reason > .unity-text-field__label { min-width: 140px; color: var(--text); }
+.factory-recovery-reason > .unity-text-field__input { background-color: rgb(22, 40, 53); color: var(--text); padding: 4px 8px; }
+.factory-recovery-record { color: var(--muted); font-size: 13px; white-space: normal; margin-top: 3px; }

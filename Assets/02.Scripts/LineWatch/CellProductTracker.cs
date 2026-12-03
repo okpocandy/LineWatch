@@ -185,6 +185,7 @@ namespace LineWatch
         // item or a pending transport program. Fault acknowledgement remains separate.
         public bool CanConfirmDestroyedLoss(string id, ProductLocation expected, string reason, out string error)
         {
+            if(processLayout!=null)return CanConfirmFactoryDestroyedLoss(id,expected,reason,out error);
             error = null;
             if (!Application.isPlaying || !isActiveAndEnabled || !Wired || !IsFaulted)
             { error = "활성 상품 추적기가 고장을 유지하는 Play 상태에서만 손실을 확정합니다."; return false; }
@@ -203,6 +204,7 @@ namespace LineWatch
         public bool TryConfirmDestroyedLoss(string id, ProductLocation expected, string reason, out string error)
         {
             if (!CanConfirmDestroyedLoss(id, expected, reason, out error)) return false;
+            if(processLayout!=null)return ConfirmFactoryDestroyedLoss(id,expected,reason,out error);
             return flow.TryConfirmLoss(id, expected, reason, out _, out error);
         }
 
@@ -216,11 +218,12 @@ namespace LineWatch
         public bool TryConfirmDestroyedLoss(ProductRecord expected, string reason, out string error)
         {
             if (!CanConfirmDestroyedLoss(expected, reason, out error)) return false;
-            return flow.TryConfirmLoss(expected.Id, expected.Location, reason, out _, out error);
+            return TryConfirmDestroyedLoss(expected.Id,expected.Location,reason,out error);
         }
 
         public bool CanReturnToQueue(ProductRecord expected, string reason, out string error)
         {
+            if(processLayout!=null)return CanReturnFactoryToQueue(expected,reason,out _,out error);
             error = null;
             if (!Application.isPlaying || !isActiveAndEnabled || !Wired || !IsFaulted || cellController == null)
             { error = "활성 상품 추적기와 Faulted 셀에서만 원래 상품을 대기로 복귀합니다."; return false; }
@@ -240,6 +243,7 @@ namespace LineWatch
 
         public bool TryReturnToQueue(ProductRecord expected, string reason, out string error)
         {
+            if(processLayout!=null)return TryReturnFactoryToQueue(expected,reason,out error);
             if (!CanReturnToQueue(expected, reason, out error)) return false;
             if (!flow.TryReturnToQueue(expected.Id, expected.Location, out var result, out error)) return false;
             queueRecoveries.Add(new QueueRecovery(expected, result, reason.Trim()));

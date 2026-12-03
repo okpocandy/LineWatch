@@ -116,6 +116,24 @@ namespace LineWatch
 
         public void Stop() { if (Application.isPlaying) StopRobot(); }
 
+        // Recovery reads the existing physical claim and measured grip offset; it never claims or snaps.
+        internal bool TryCheckHeldItem(GrippableItem item,out string error)
+        {
+            error=null;
+            if(!IsReady || item==null || !item.IsReady || HeldItem!=item || item.Owner!=this)
+            {error="원래 상품과 실제 집게 보유가 일치하지 않습니다.";return false;}
+            float positionError=Vector3.Distance(item.Body.position,Tcp.TransformPoint(heldPosition));
+            float rotationError=RotationError(item.Body.rotation,Tcp.rotation*heldRotation);
+            if(!Finite(positionError) || !Finite(rotationError) || positionError>PositionToleranceMetres || rotationError>RotationToleranceDegrees)
+            {error="보유 상품이 집을 때 기록한 실제 상대 위치/회전과 다릅니다.";return false;}
+            if(!item.TryGetGripPose(scara!=null?RobotWaypointSet.RobotType.Scara:RobotWaypointSet.RobotType.Fanuc,out var pose))
+            {error="이 로봇의 보유 상품 집기 기준이 없습니다.";return false;}
+            float contactError=Vector3.Distance(contact.position,pose.position);float contactAngle=RotationError(contact.rotation,pose.rotation);
+            if(!Finite(contactError) || !Finite(contactAngle) || contactError>PositionToleranceMetres || contactAngle>RotationToleranceDegrees)
+            {error="보유 상품의 실제 집기 기준과 접촉 정렬이 다릅니다.";return false;}
+            return true;
+        }
+
         internal bool TryCheckPlannedGrip(GrippableItem item, Pose tcpGoal, out string error)
         {
             // Planning reads readiness/alignment only, including while an adopted cell is
@@ -131,8 +149,14 @@ namespace LineWatch
             { error = "이 로봇의 상품 집기 기준이 없습니다."; return false; }
             float distance = Vector3.Distance(planned.position, actual.position), angle = RotationError(planned.rotation, actual.rotation);
             if (!Finite(distance) || !Finite(angle) || distance > PositionToleranceMetres || angle > RotationToleranceDegrees)
-            { error = "물체가 작업점 집기 기준과 맞지 않습니다. 시험 물체를 준비하세요."; return false; }
+            { error = "물체가 작업점 집기 기준과 맞지 않습니다. 원래 상품/접촉 위치를 확인하세요."; return false; }
             return true;
+        }
+
+        internal bool TryCheckRecoveryRelease(GrippableItem item,out string error)
+        {
+            if(!CanOperate(null,true,out error,true))return false;
+            return TryCheckHeldItem(item,out error);
         }
 
         private void FixedUpdate()

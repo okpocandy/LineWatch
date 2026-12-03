@@ -75,6 +75,14 @@ namespace LineWatch
             return true;
         }
 
+        internal bool TryBeginRecoveryReceiving(string id,ProductLocation expected,out ProductRecord product,out string error)
+        {
+            product=null;error=null;
+            if(!TryGet(id,out var current) || current.Location!=expected ||
+                expected!=ProductLocation.Scara && expected!=ProductLocation.Fanuc && !IsPacking(expected))
+            {error="보유 불일치의 현재 비종료 기록이 필요합니다.";return false;}
+            product=new ProductRecord(id,current.Destination,ProductLocation.Receiving);products[id]=product;return true;
+        }
         internal bool TryReturnToQueue(string id, ProductLocation expected, out ProductRecord product, out string error)
         {
             product = null; error = null;

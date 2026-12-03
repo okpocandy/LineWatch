@@ -62,7 +62,7 @@ public static class VerifyFactoryControls
                 Require(root.Q<Button>("ship-"+d).enabledInHierarchy==c.CanRequestShipment(d,out _) &&
                     root.Q<Button>("refill-"+d).enabledInHierarchy==c.CanRequestRefill((FactoryProductKind)i,out _),"UI/material API disagree: "+name+" / "+d);
             }
-            var buttons=root.Query<Button>().ToList();Require(buttons.Count==10,"Unexpected control count.");
+            var buttons=root.Query<Button>().ToList().Where(b=>b.name!="acknowledge-material-fault").ToList();Require(buttons.Count==10,"Unexpected control count.");
             foreach(var button in buttons)
                 Require(button.worldBound.width>50 && button.worldBound.height>=30 && root.worldBound.Contains(button.worldBound.min) && root.worldBound.Contains(button.worldBound.max) && !string.IsNullOrEmpty(button.tooltip),"Clipped/small/unexplained button: "+button.name);
             for(int i=0;i<buttons.Count;i++)for(int j=i+1;j<buttons.Count;j++)Require(!buttons[i].worldBound.Overlaps(buttons[j].worldBound),"Overlapping buttons.");

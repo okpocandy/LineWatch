@@ -22,6 +22,7 @@ namespace LineWatch
         public string ScaraProductId => slots[ProductLocation.Scara];
         public string HandoffProductId => slots[ProductLocation.Handoff];
         public string FanucProductId => slots[ProductLocation.Fanuc];
+        internal string PackingProductId(ProductDestination destination) => slots[ProductRegistry.PackingFor(destination)];
         public IReadOnlyList<ProductRecord> Snapshot() => registry.Snapshot();
         public IReadOnlyList<string> WaitingSnapshot() => waiting.ToArray();
         public bool TryGet(string id, out ProductRecord product) => registry.TryGet(id, out product);
@@ -101,6 +102,14 @@ namespace LineWatch
             return true;
         }
 
+        internal bool TryBeginRecoveryReceiving(string id,ProductLocation expected,out ProductRecord product,out string error)
+        {
+            product=null;error=null;
+            if(!slots.TryGetValue(expected,out var occupant) || occupant!=id)
+            {error="보유 불일치의 논리 점유가 맞지 않습니다.";return false;}
+            if(!registry.TryBeginRecoveryReceiving(id,expected,out product,out error))return false;
+            slots[expected]=null;return true;
+        }
         internal bool TryReturnToQueue(string id, ProductLocation expected, out ProductRecord product, out string error)
         {
             product = null; error = null;

@@ -25,7 +25,7 @@ namespace LineWatch
         public bool Started {get;private set;}
         public bool IsFaulted=>State==CellRunState.Faulted;
         public string LastError {get;private set;}
-        public bool Completed=>completed && !IsFaulted;
+        public bool Completed=>completed && !IsFaulted && State==CellRunState.Stopped;
         public bool IsBatch=>batchMode;
         private FactoryTransferJob Focus=>supply??sorter??packers.FirstOrDefault(j=>j!=null);
         public string ProductId=>Focus?.Item.ProductId??tracker?.Snapshot().LastOrDefault()?.Id;
@@ -73,7 +73,7 @@ namespace LineWatch
                     if(State==CellRunState.Stopped && !completed)return true;
                     error="정지 상태에서 시작하세요. 생산 완료 뒤에는 입고/출하를 선택하세요.";return false;
                 case CellRunCommand.Resume:
-                    if(State==CellRunState.Paused && !completed)return true;
+                    if(State==CellRunState.Paused)return true;
                     error="일시정지 상태에서 재개하세요.";return false;
                 case CellRunCommand.Pause:
                     if(Started && !completed && State==CellRunState.Running)return true;
@@ -106,7 +106,7 @@ namespace LineWatch
             }
             error="지원하지 않는 명령입니다.";return false;
         }
-        private void NotifyOperatorCommand()
+        internal void NotifyOperatorCommand()
         {if(!automaticStart)GetComponent<FactoryMaterialDemo>()?.OperatorCommandAccepted();}
         internal bool CanIssueRobotCommand(Component target,RobotWaypointSequence requester,out string error)
         {
@@ -163,7 +163,7 @@ namespace LineWatch
                 }
                 else {SupplyWaitReason=reason;MainBackpressureSeconds+=Time.deltaTime;}
             }
-            if(!tracker.FactoryMaterialActive && tracker.FactoryCompletedCount==plannedCount && ActiveJobCount==0 && tracker.FactoryResidentCount==0 && tracker.FactoryUncertainCount==0)
+            if(!tracker.FactoryMaterialActive && tracker.FactoryCompletedCount+tracker.FactoryLostCount==plannedCount && ActiveJobCount==0 && tracker.FactoryResidentCount==0 && tracker.FactoryUncertainCount==0)
             {completed=true;State=CellRunState.Stopped;}
         }
         private bool Tick(ref FactoryTransferJob job)
@@ -213,16 +213,21 @@ namespace LineWatch
             }
             return true;
         }
-        private static bool Preview(RobotGripper g,GrippableItem item,IReadOnlyList<Pose> stations,out string error)
+        internal static bool Preview(RobotGripper g,GrippableItem item,IReadOnlyList<Pose> stations,out string error)
         {
             error=null;
             foreach(var station in stations)for(int lift=0;lift<2;lift++)
             {
-                var goal=station;goal.position+=Vector3.up*(lift*.05f);var p=FactoryTransferJob.WorkPose(g,item,goal);
-                bool ok=g.Scara!=null?g.Scara.TrySelectTcpSolution(p.position,Yaw(p.rotation),ScaraJointLab.IkSelection.Nearest,out _,out _,out error):g.Fanuc.TryPreviewTcp(p.position,p.rotation,FanucJointLab.IkSeedPolicy.CurrentThenFixed,out _,out error);
-                if(!ok){error=g.name+" 작업점: "+error;return false;}
+                var goal=station;goal.position+=Vector3.up*(lift*.05f);
+                if(!PreviewStation(g,item,goal,out error))return false;
             }
             return true;
+        }
+        internal static bool PreviewStation(RobotGripper g,GrippableItem item,Pose station,out string error)
+        {
+            var p=FactoryTransferJob.WorkPose(g,item,station);
+            bool ok=g.Scara!=null?g.Scara.TrySelectTcpSolution(p.position,Yaw(p.rotation),ScaraJointLab.IkSelection.Nearest,out _,out _,out error):g.Fanuc.TryPreviewTcp(p.position,p.rotation,FanucJointLab.IkSeedPolicy.CurrentThenFixed,out _,out error);
+            if(!ok)error=g.name+" 작업점: "+error;return ok;
         }
         internal void LatchFault(string error){if(IsFaulted)return;State=CellRunState.Faulted;LastError=error;StopRobots();}
         private void StopRobots()

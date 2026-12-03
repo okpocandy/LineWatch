@@ -17,6 +17,12 @@ namespace LineWatch
         private FactoryMaterialDemo demo;
         private VisualElement boundRoot;
         private Label title,detail,progress,legend,mode,result;
+        private VisualElement recoveryPanel,recoveryActions;
+        private Label recoveryStatus,recoveryRecord;
+        private TextField recoveryReason;
+        private Button acknowledge;
+        private string recoveryDraft=string.Empty;
+        private DateTime? observedRecoveryUtc;
         private readonly Dictionary<CellRunCommand,Button> commands=new Dictionary<CellRunCommand,Button>();
         private readonly Button[] refill=new Button[3],shipment=new Button[3];
         private readonly Label[] stock=new Label[3];
@@ -61,6 +67,18 @@ namespace LineWatch
                 shipment[i]=ActionButton(actions,"ship-"+destination,"완료품 출하",()=>
                 {bool ok=controller.TryRequestShipment(destination,out var error);ShowResult(ok,KindName(index)+" 출하",error);});
             }
+            recoveryPanel=Panel(dock,"factory-recovery");recoveryPanel.name="material-recovery";
+            recoveryStatus=Text(recoveryPanel,"factory-recovery-status", "");recoveryStatus.name="recovery-status";
+            recoveryActions=Panel(recoveryPanel,"factory-row");
+            recoveryReason=new TextField("조치 사유 (필수)"){name="recovery-reason",multiline=false};
+            recoveryReason.AddToClassList("factory-recovery-reason");
+            recoveryReason.tooltip="원래 상품과 위치·ID·보유 상태를 확인한 조치 내용을 입력하세요. 실패 시 입력을 보존합니다.";
+            recoveryReason.SetValueWithoutNotify(recoveryDraft);
+            recoveryReason.RegisterValueChangedCallback(e=>{recoveryDraft=e.newValue;RefreshRecovery(controller.IsFaulted || tracker.IsFaulted);});
+            recoveryActions.Add(recoveryReason);
+            acknowledge=ActionButton(recoveryActions,"acknowledge-material-fault","고장 해제 → 일시정지",()=>
+            {bool ok=controller.TryAcknowledgeFault(recoveryDraft,out var error);ShowResult(ok,"공정 고장 해제",error);});
+            recoveryRecord=Text(recoveryPanel,"factory-recovery-record", "");recoveryRecord.name="recovery-record";
             result=Text(dock,"factory-result", "조작하면 남은 자동 물류 시연을 중단합니다. 입고는 생산 완료 후, 출하는 빈 집게·정상 정지에서 가능합니다.");
             result.name="command-result";Refresh();
         }
@@ -68,16 +86,16 @@ namespace LineWatch
         {
             if(controller==null || title==null)return;
             bool fault=controller.IsFaulted || tracker.IsFaulted;
-            string state=fault?"고장":controller.Completed?"완료":controller.State==CellRunState.Running?"운전 중":controller.State==CellRunState.Paused?"일시정지":"정지";
+            string state=fault?"고장":controller.Completed?(tracker.FactoryLostCount+tracker.FactoryCompletedLostCount>0?"종료 · 손실 있음":"완료"):controller.State==CellRunState.Running?"운전 중":controller.State==CellRunState.Paused?"일시정지":"정지";
             title.text="LINEWATCH / 공급·분류·적재·물류 · "+state;
             title.EnableInClassList("status-fault",fault);
             title.EnableInClassList("status-running",!fault && controller.State==CellRunState.Running);
             title.EnableInClassList("status-wait",!fault && controller.State==CellRunState.Paused);
             detail.text=controller.LastError??tracker.FaultReason??tracker.FactoryMaterialStatus??demo?.LastError??controller.ClassifierWaitReason??controller.SupplyWaitReason??
                 ("동시 작업 "+controller.ActiveJobCount+"대 · 주 레일 "+tracker.FactoryMainCount+"/"+CellProductTracker.FactoryMainCapacity+" · A/B/C 분기 "+tracker.FactoryBranchSnapshot(ProductDestination.A).Length+"/"+tracker.FactoryBranchSnapshot(ProductDestination.B).Length+"/"+tracker.FactoryBranchSnapshot(ProductDestination.C).Length);
-            progress.text="등록 "+tracker.Count+" / 완료 "+tracker.FactoryCompletedCount+" (현장 "+tracker.FactoryOnsiteCompletedCount+" · 반출 "+tracker.FactoryShippedCount+") / 공정 중 "+tracker.FactoryResidentCount+" / 미확정 "+tracker.FactoryUncertainCount;
+            progress.text="등록 "+tracker.Count+" / 완료 "+tracker.FactoryCompletedCount+" (현장 "+tracker.FactoryOnsiteCompletedCount+" · 반출 "+tracker.FactoryShippedCount+" · 완료품 손실 "+tracker.FactoryCompletedLostCount+") / 공정 손실 "+tracker.FactoryLostCount+" / 공정 중 "+tracker.FactoryResidentCount+" / 미확정 "+tracker.FactoryUncertainCount;
             legend.text="S01 "+controller.RobotStatus("S01")+" · F01 "+controller.RobotStatus("F01")+" · S02 "+controller.RobotStatus("S02")+" · S03 "+controller.RobotStatus("S03")+" · S04 "+controller.RobotStatus("S04");
-            mode.text=fault?"고장 정지 · 명시 복구 미연결":demo!=null && demo.IsAutomatic?"자동 물류 시연 · 조작 시 수동 전환":demo!=null && demo.Finished && !demo.ManualControl?"자동 시연 완료 · 추가 입고/출하 가능":"수동 조작 · 상품/작업 보존";
+            mode.text=fault?"고장 정지 · 아래 복구 조건 확인":demo!=null && demo.IsAutomatic?"자동 물류 시연 · 조작 시 수동 전환":demo!=null && demo.Finished && !demo.ManualControl?"자동 시연 완료 · 추가 입고/출하 가능":"수동 조작 · 상품/작업 보존";
             foreach(var pair in commands)
             {bool enabled=controller.CanExecute(pair.Key,out var reason);Availability(pair.Value,enabled,reason);}
             var records=tracker.Snapshot();
@@ -89,6 +107,30 @@ namespace LineWatch
                 bool canRefill=controller.CanRequestRefill(kind,out var refillReason);Availability(refill[i],canRefill,refillReason);
                 bool canShip=controller.CanRequestShipment(d,out var shipReason);Availability(shipment[i],canShip,shipReason);
             }
+            RefreshRecovery(fault);
+        }
+        private void RefreshRecovery(bool fault)
+        {
+            if(recoveryPanel==null)return;
+            if(observedRecoveryUtc!=controller.LastRecoveryUtc)
+            {
+                observedRecoveryUtc=controller.LastRecoveryUtc;recoveryDraft=string.Empty;
+                recoveryReason.SetValueWithoutNotify(string.Empty);
+            }
+            recoveryPanel.style.display=fault || controller.LastRecoveryUtc.HasValue?DisplayStyle.Flex:DisplayStyle.None;
+            recoveryActions.style.display=fault?DisplayStyle.Flex:DisplayStyle.None;
+            recoveryReason.SetEnabled(fault);
+            bool ready=controller.CanAcknowledgeFault(out var readinessError);
+            bool canSubmit=controller.CanAcknowledgeFault(recoveryDraft,out var submitError);
+            acknowledge.SetEnabled(fault && canSubmit);
+            acknowledge.tooltip=ready?(submitError??"원래 실물을 재검사해 해제하며 자동 재개하지 않습니다."):readinessError;
+            recoveryStatus.text=fault?(ready?"공정 복구 준비됨 · 조치 사유를 입력하고 명시 해제하세요.":"복구 불가: "+readinessError):
+                "명시 해제 완료 · 자동 재개하지 않습니다. 필요하면 재개 버튼을 누르세요.";
+            recoveryStatus.EnableInClassList("status-fault",fault && !ready);
+            recoveryStatus.EnableInClassList("status-wait",!fault || ready);
+            recoveryRecord.text=controller.LastRecoveryUtc.HasValue?
+                "마지막 해제 "+controller.LastRecoveryUtc.Value.ToLocalTime().ToString("HH:mm:ss")+" (로컬) · 원인: "+controller.LastAcknowledgedFaultReason+" · 조치: "+controller.LastRecoveryReason:
+                "지원 범위: 빈 집게의 물류 또는 S01/F01/S02/S03/S04의 보존된 모든 작업(집기·운반·놓기·퇴피). 모든 작업이 준비돼야 해제합니다. 초기화·대체품 인정은 아직 지원하지 않습니다.";
         }
         private void ShowResult(bool ok,string action,string error)
         {
