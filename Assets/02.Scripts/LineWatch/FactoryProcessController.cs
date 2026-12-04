@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace LineWatch
 {
-    // Finite stock pipeline: independent robot transfers, shared FIFO belts and persistent terminal-slot claims.
+    // Batch pipeline: independent robot transfers, shared FIFO belts and persistent terminal-slot claims.
     [DefaultExecutionOrder(500)]
     [RequireComponent(typeof(FactoryProcessLayout),typeof(CellProductTracker))]
     public sealed partial class FactoryProcessController : MonoBehaviour
@@ -34,7 +34,7 @@ namespace LineWatch
         public FactoryProcessLayout.Branch SelectedBranch=>layout.GetBranch(SampleKind);
         public string ActiveRobot=>Focus?.Gripper.name;
         public int RobotStep=>Focus?.Step??0;
-        public ProcessPhase Phase=>completed?ProcessPhase.Completed:Focus!=null?Focus.Role:Started?ProcessPhase.MainConveyor:ProcessPhase.Ready;
+        public ProcessPhase Phase=>completed?ProcessPhase.Completed:Focus!=null?Focus.Role:Started && tracker.CurrentScenarioSnapshot().Length>0?ProcessPhase.MainConveyor:ProcessPhase.Ready;
         public int ActiveJobCount=>(supply!=null?1:0)+(sorter!=null?1:0)+packers.Count(j=>j!=null);
         public string SupplyWaitReason {get;private set;}
         public string ClassifierWaitReason {get;private set;}
@@ -43,7 +43,7 @@ namespace LineWatch
         internal bool AllowsTrackerMutation=>Application.isPlaying && isActiveAndEnabled && State==CellRunState.Running && Time.timeScale>0;
         internal bool MainPickupClear=>sorter==null || sorter.Step>=4;
         internal bool BranchPickupClear(ProductDestination d)=>packers[(int)d]==null || packers[(int)d].Step>=4;
-        private void Awake(){layout=GetComponent<FactoryProcessLayout>();tracker=GetComponent<CellProductTracker>();}
+        private void Awake(){layout=GetComponent<FactoryProcessLayout>();tracker=GetComponent<CellProductTracker>();ScheduleNextIncident();}
         private void Start()
         {
             if(!runOnPlay)return;
@@ -66,11 +66,13 @@ namespace LineWatch
             error=null;
             if(!Application.isPlaying || !isActiveAndEnabled || Time.timeScale<=0){error="활성 Play와 정상 시간 배율이 필요합니다.";return false;}
             if(IsFaulted || tracker.IsFaulted){error="고장 원인/보유를 확인하세요. 재활성화로 해제하지 않습니다.";return false;}
-            if(command==CellRunCommand.Reset){error="재고와 이력을 지우는 초기화/복구는 후속입니다.";return false;}
+            if(command==CellRunCommand.Reset){error="사유와 대상 시나리오가 필요한 TryResetScenario를 사용하세요. 고장 해제는 별도입니다.";return false;}
             switch(command)
             {
                 case CellRunCommand.Start:
-                    if(State==CellRunState.Stopped && !completed)return true;
+                    var material=GetComponent<FactoryMaterialDemo>();bool continuous=batchMode && material!=null && material.isActiveAndEnabled && material.ContinuousOperation;
+                    if(Started && tracker.CurrentScenarioSnapshot().Length==0 && !continuous){error="새 시나리오는 입고 +1로 실제 재고를 보충하세요.";return false;}
+                    if(State==CellRunState.Stopped && (!completed || continuous))return true;
                     error="정지 상태에서 시작하세요. 생산 완료 뒤에는 입고/출하를 선택하세요.";return false;
                 case CellRunCommand.Resume:
                     if(State==CellRunState.Paused)return true;
@@ -97,17 +99,17 @@ namespace LineWatch
                     if(!tracker.TryRegisterFactoryStock(this,stock,out error)){LatchFault(error);return false;}
                     plannedCount=stock.Length;Started=true;
                 }
-                else State=CellRunState.Running;
-                LastError=null;NotifyOperatorCommand();return true;
+                else {completed=false;State=CellRunState.Running;}
+                LastError=null;RecordFactoryEvent(command==CellRunCommand.Start?"시작":"재개");NotifyOperatorCommand(command);return true;
             }
             if(command==CellRunCommand.Pause || command==CellRunCommand.Stop)
             {
-                State=command==CellRunCommand.Pause?CellRunState.Paused:CellRunState.Stopped;StopRobots();NotifyOperatorCommand();return true;
+                State=command==CellRunCommand.Pause?CellRunState.Paused:CellRunState.Stopped;StopRobots();RecordFactoryEvent(command==CellRunCommand.Pause?"일시정지":"정지");NotifyOperatorCommand(command);return true;
             }
             error="지원하지 않는 명령입니다.";return false;
         }
-        internal void NotifyOperatorCommand()
-        {if(!automaticStart)GetComponent<FactoryMaterialDemo>()?.OperatorCommandAccepted();}
+        internal void NotifyOperatorCommand(CellRunCommand? command=null)
+        {if(!automaticStart)GetComponent<FactoryMaterialDemo>()?.OperatorCommandAccepted(command);}
         internal bool CanIssueRobotCommand(Component target,RobotWaypointSequence requester,out string error)
         {
             error=null;
@@ -131,9 +133,12 @@ namespace LineWatch
         {issuing=job;try{return release?job.Gripper.TryRelease(out error):job.Gripper.TryGrip(job.Item,out error);}finally{issuing=null;}}
         private void Update()
         {
-            if(tracker.IsFaulted){LatchFault(tracker.FaultReason);return;}
+            UpdateMaintenance(Time.deltaTime);
+            if(tracker.IsFaulted){LatchFault(tracker.FaultReason,productId:tracker.FaultProductId);return;}
             if(!AllowsTrackerMutation || !Started)return;
-            if(!tracker.TryCheckPhysicalState(out var physicalError,out _)){LatchFault(physicalError);return;}
+            if(!tracker.TryCheckPhysicalState(out var physicalError,out var physicalId)){LatchFault(physicalError,productId:physicalId);return;}
+            TotalRunningSeconds+=Time.deltaTime;ScenarioRunningSeconds+=Time.deltaTime;
+            if(AdvanceFactoryTraining(Time.deltaTime))return;
             if(tracker.FactoryMaterialActive)return;
             if(!Tick(ref supply) || !Tick(ref sorter))return;
             for(int i=0;i<packers.Length;i++)if(!Tick(ref packers[i]))return;
@@ -164,18 +169,18 @@ namespace LineWatch
                 else {SupplyWaitReason=reason;MainBackpressureSeconds+=Time.deltaTime;}
             }
             if(!tracker.FactoryMaterialActive && tracker.FactoryCompletedCount+tracker.FactoryLostCount==plannedCount && ActiveJobCount==0 && tracker.FactoryResidentCount==0 && tracker.FactoryUncertainCount==0)
-            {completed=true;State=CellRunState.Stopped;}
+            {completed=true;State=CellRunState.Stopped;RecordFactoryEvent("공정 종료","현재 등록 "+tracker.CurrentScenarioSnapshot().Length);}
         }
         private bool Tick(ref FactoryTransferJob job)
         {
             if(job==null)return true;
             bool done=job.Advance(this,out var error);
-            if(error!=null){LatchFault(error);return false;}
+            if(error!=null){LatchFault(error,job.Gripper.name,job.Item.ProductId);return false;}
             if(!done)return true;
             if(job.Role!=ProcessPhase.Packing)
             {
                 finishing=job;
-                try{if(!tracker.TryReleaseFactoryTravel(this,job.Item.ProductId,out error)){LatchFault(error);return false;}}
+                try{if(!tracker.TryReleaseFactoryTravel(this,job.Item.ProductId,out error)){LatchFault(error,job.Gripper.name,job.Item.ProductId);return false;}}
                 finally{finishing=null;}
             }
             job=null;return true;
@@ -229,7 +234,8 @@ namespace LineWatch
             bool ok=g.Scara!=null?g.Scara.TrySelectTcpSolution(p.position,Yaw(p.rotation),ScaraJointLab.IkSelection.Nearest,out _,out _,out error):g.Fanuc.TryPreviewTcp(p.position,p.rotation,FanucJointLab.IkSeedPolicy.CurrentThenFixed,out _,out error);
             if(!ok)error=g.name+" 작업점: "+error;return ok;
         }
-        internal void LatchFault(string error){if(IsFaulted)return;State=CellRunState.Faulted;LastError=error;StopRobots();}
+        internal void LatchFault(string error,string equipmentId=null,string productId=null)
+        {if(IsFaulted)return;State=CellRunState.Faulted;LastError=error;RaiseFactoryAlarm(error,equipmentId,productId);StopRobots();}
         private void StopRobots()
         {
             if(layout==null)return;

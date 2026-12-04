@@ -17,8 +17,10 @@ namespace LineWatch
         {
             var job=new[]{materialRun}.Concat(recoveryReturns).FirstOrDefault(j=>j!=null && j.Ids.Contains(id));if(job==null)return;
             int index=Array.IndexOf(job.Ids,id);
+            string endpoint=job.Inbound?(job.ReceivingStations!=null?job.ReceivingStations[index]:job.ReceivingStation).name:FactoryBranch(job.Destination).ShippingExit.name;
             job.Ids=job.Ids.Where((_,i)=>i!=index).ToArray();job.Starts=job.Starts.Where((_,i)=>i!=index).ToArray();job.Targets=job.Targets.Where((_,i)=>i!=index).ToArray();
-            materialReceipts.Add(new MaterialReceipt(id,"CargoLost",job.Inbound?job.ReceivingStation.name:FactoryBranch(job.Destination).ShippingExit.name,null,0,reason,source));
+            if(job.ReceivingStations!=null)job.ReceivingStations=job.ReceivingStations.Where((_,i)=>i!=index).ToArray();
+            materialReceipts.Add(new MaterialReceipt(id,"CargoLost",endpoint,null,0,reason,source));
             // Remaining absolute targets, progress and expected poses stay unchanged.
             if(job.Ids.Length!=0)return;
             Destroy(job.Cart);

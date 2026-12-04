@@ -177,6 +177,12 @@ namespace LineWatch
             if(!CheckFactoryPhysicalState(out error,out _))return false;
             foreach(var job in new[]{materialRun}.Concat(recoveryReturns))
             {
+                if(job.Inbound && job.ReceivingStations!=null)
+                {
+                    if(job.ReceivingStations.Length!=job.Ids.Length || job.ReceivingStations.Where((station,index)=>station==null || !processLayout.SupplySlots.Contains(station) || Vector3.Distance(station.position,job.Targets[index])>.00001f).Any())
+                    {error="묶음 입고의 원래 매거진 도착점 연결을 확인하세요.";return false;}
+                    continue;
+                }
                 var station=job.Inbound?job.ReceivingStation:FactoryBranch(job.Destination).ShippingExit;
                 if(station==null || Vector3.Distance(job.AnchorTarget,station.position)>.00001f || job.Inbound && !processLayout.SupplySlots.Contains(station) ||
                     job.Returning && RobotGripper.RotationError(job.TargetRotation,station.rotation)>RobotGripper.RotationToleranceDegrees)

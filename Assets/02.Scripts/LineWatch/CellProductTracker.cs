@@ -39,8 +39,11 @@ namespace LineWatch
             public int Number { get; }
             public string Reason { get; }
             public IReadOnlyList<ProductRecord> Products { get; }
-            internal ScenarioSummary(int number, string reason, ProductRecord[] records)
-            { Number = number; Reason = reason; Products = Array.AsReadOnly(records); }
+            public DateTime ObservedUtc { get; }
+            public int ShippedCount { get; }
+            public int CompletedInventoryLostCount { get; }
+            internal ScenarioSummary(int number, string reason, ProductRecord[] records, int shipped=0, int completedLost=0)
+            { Number = number; Reason = reason; Products = Array.AsReadOnly(records); ObservedUtc=DateTime.UtcNow; ShippedCount=shipped; CompletedInventoryLostCount=completedLost; }
         }
 
         public sealed class QueueRecovery
@@ -252,6 +255,7 @@ namespace LineWatch
 
         internal bool CanResetScenario(out string error)
         {
+            if(processLayout!=null)return CanResetFactoryScenario(out error);
             error = null;
             if (IsFaulted || !TryCheckPhysicalState(out error))
             { if (error == null) error = "상품 고장을 먼저 명시 해제하세요."; return false; }
@@ -264,7 +268,10 @@ namespace LineWatch
 
         internal void ResetScenarioFromCell(string reason)
         {
-            scenarios.Add(new ScenarioSummary(ScenarioNumber, reason, CurrentScenarioSnapshot()));
+            var current=CurrentScenarioSnapshot();
+            scenarios.Add(new ScenarioSummary(ScenarioNumber, reason, current,
+                processLayout!=null?current.Count(r=>factoryRuns[r.Id].Shipped):0,
+                processLayout!=null?current.Count(r=>factoryRuns[r.Id].CompletedLost):0));
             foreach (var record in flow.Snapshot()) previousScenarioIds.Add(record.Id);
             ScenarioNumber++;
         }
@@ -428,7 +435,7 @@ namespace LineWatch
             IsFaulted = true; FaultReason = reason; FaultProductId = productId;
             if (scaraGripper != null) scaraGripper.Stop();
             if (fanucGripper != null) fanucGripper.Stop();
-            if (processController != null) processController.LatchFault(reason);
+            if (processController != null) processController.LatchFault(reason,productId:productId);
             Faulted?.Invoke(FaultReason);
         }
         private void OnDisable() { if (Application.isPlaying && flow.Count > 0) Fault("상품 추적 관리자가 비활성화되었습니다."); }

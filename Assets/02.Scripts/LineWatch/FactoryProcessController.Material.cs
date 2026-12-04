@@ -18,7 +18,7 @@ namespace LineWatch
             bool wasCompleted=completed;completed=false;State=CellRunState.Running;startingMaterial=true;
             try
             {
-                if(tracker.TryBeginFactoryShipment(this,destination,out error)){LastError=null;NotifyOperatorCommand();return true;}
+                if(tracker.TryBeginFactoryShipment(this,destination,out error)){LastError=null;RecordFactoryEvent("출하 요청",destination.ToString());NotifyOperatorCommand();return true;}
                 State=CellRunState.Stopped;completed=wasCompleted;return false;
             }
             finally{startingMaterial=false;}
@@ -34,7 +34,7 @@ namespace LineWatch
             try
             {
                 if(!tracker.TryBeginFactoryRefill(this,kind,out error)){State=CellRunState.Stopped;completed=wasCompleted;return false;}
-                plannedCount=tracker.Count;LastError=null;NotifyOperatorCommand();return true;
+                plannedCount=tracker.Count;LastError=null;RecordFactoryEvent("입고 요청",kind.ToString());NotifyOperatorCommand();return true;
             }
             finally{startingMaterial=false;}
         }
@@ -42,7 +42,7 @@ namespace LineWatch
         {
             error=null;
             if(!Application.isPlaying || !isActiveAndEnabled || !Started || State!=CellRunState.Stopped || IsFaulted || tracker.IsFaulted ||
-                tracker.FactoryMaterialActive || ActiveJobCount!=0 || Time.timeScale<=0 || requireCompleted && !completed)
+                tracker.FactoryMaterialActive || ActiveJobCount!=0 || Time.timeScale<=0 || requireCompleted && !completed && tracker.CurrentScenarioSnapshot().Length!=0)
             {error="작업/물류를 마치고 정상 정지한 상태에서 요청하세요. 보충은 이번 생산이 끝난 뒤 가능합니다.";return false;}
             var grippers=new[]{layout.SupplyRobot.GetComponent<RobotGripper>(),layout.Classifier.GetComponent<RobotGripper>()}.Concat(layout.Branches.Select(b=>b.Robot.GetComponent<RobotGripper>()));
             if(grippers.Any(g=>!g.IsReady || !g.IsStopped || g.HeldItem!=null)){error="5대가 정지하고 집게가 비어 있어야 합니다.";return false;}

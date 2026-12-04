@@ -7,8 +7,8 @@ namespace LineWatch
 {
     public sealed partial class CellProductTracker
     {
-        public const int FactoryMainCapacity=3, FactoryBranchCapacity=2;
-        public const float FactoryPitchMetres=.20f;
+        public const int FactoryMainCapacity=6, FactoryBranchCapacity=4;
+        public const float FactoryPitchMetres=.14f;
         private FactoryProcessLayout processLayout;
         private FactoryProcessController processController;
         private sealed class FactoryRun
@@ -37,6 +37,7 @@ namespace LineWatch
         private readonly List<FactoryTransferReceipt> factoryTransfers=new List<FactoryTransferReceipt>();
         public IReadOnlyList<FactoryTransferReceipt> FactoryTransfers=>factoryTransfers.AsReadOnly();
         public int FactoryUncertainCount=>factoryUncertain.Count;
+        public bool IsFactoryProductUncertain(string id)=>id!=null && factoryUncertain.Contains(id);
         public int FactoryLostCount=>Snapshot().Count(r=>r.Location==ProductLocation.Lost && !factoryUncertain.Contains(r.Id));
         public int FactoryCompletedCount=>Snapshot().Count(r=>ProductRegistry.IsOutput(r.Location) && !factoryUncertain.Contains(r.Id));
         public int FactoryResidentCount=>Snapshot().Count(r=>!Terminal(r.Location) && !factoryUncertain.Contains(r.Id));
@@ -44,6 +45,9 @@ namespace LineWatch
         public int FactoryMainCount=>factoryMain.Count;
         public string[] FactoryMainSnapshot()=>factoryMain.ToArray();
         public string[] FactoryBranchSnapshot(ProductDestination d)=>factoryBranches[d].ToArray();
+        internal string FactoryPackingProductId(ProductDestination d)=>flow.PackingProductId(d);
+        internal string[] FactoryShippedIds()=>factoryRuns.Where(r=>r.Value.Shipped).Select(r=>r.Key).ToArray();
+        internal string[] FactoryCompletedLostIds()=>factoryRuns.Where(r=>r.Value.CompletedLost).Select(r=>r.Key).ToArray();
         public Transform FactoryStorageSlot(string id)=>factoryRuns.TryGetValue(id,out var r)?r.StorageSlot:null;
         public int FactoryClaimedSlots(ProductDestination d)=>Snapshot().Count(r=>r.Destination==d && factoryRuns[r.Id].StorageSlot!=null);
         private FactoryProcessLayout.Branch FactoryBranch(ProductDestination d)=>processLayout.Branches.First(b=>FactoryProduct.DestinationFor(b.Kind)==d);

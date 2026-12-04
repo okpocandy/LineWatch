@@ -90,12 +90,15 @@ namespace LineWatch
             for(int i=0;i<packers.Length;i++)
                 if(packers[i]!=null && ReferenceEquals(packers[i].Item,original))
                 {jobTerminations.Add(new FactoryJobTermination(packers[i],loss,reason,operation));packers[i]=null;}
+            RecordFactoryEvent(operation=="ReturnToQueue"?"원본 재입고 요청":"명시 손실 처리",loss.Id+" · "+(reason??loss.LossReason));
             NotifyOperatorCommand();
         }
         public bool CanAcknowledgeFault(out string error)
         {
             if(!CheckFactoryFaultStopped(out var grippers,out error))return false;
-            if(!tracker.FactoryMaterialActive && ActiveJobCount==0 && tracker.FactoryLostCount==0 && tracker.FactoryCompletedLostCount==0)
+            if(CurrentTraining!=null && CurrentTraining.CausePresent)
+            {error="설비 수리와 복귀 시험을 먼저 마치세요: "+CurrentTraining.Remedy;return false;}
+            if(!tracker.FactoryMaterialActive && ActiveJobCount==0 && tracker.FactoryLostCount==0 && tracker.FactoryCompletedLostCount==0 && CurrentTraining==null)
             {error="보존된 물류/로봇 작업 또는 명시 손실 확정 이력이 필요합니다.";return false;}
             if(tracker.FactoryMaterialActive)
             {
@@ -192,6 +195,9 @@ namespace LineWatch
             try{if(!tracker.TryAcknowledgeFactoryFault(this,out error))return false;}
             finally{acknowledgingFactoryFault=false;}
             LastAcknowledgedFaultReason=fault;LastRecoveryReason=reason.Trim();LastRecoveryUtc=DateTime.UtcNow;
+            ActiveAlarm?.Acknowledge(LastRecoveryReason,LastRecoveryUtc.Value);ActiveAlarm=null;
+            CompleteTrainingRecovery(LastRecoveryReason,LastRecoveryUtc.Value);
+            RecordFactoryEvent("고장 명시 해제",LastRecoveryReason);
             LastError=null;State=CellRunState.Paused;NotifyOperatorCommand();return true;
         }
     }

@@ -6,7 +6,7 @@ namespace LineWatch.Server;
 public sealed record CommandRequest(Guid? CommandId, string? Action, Guid? ServerInstanceId = null, Guid? SessionId = null)
 {
     public string? Validate() => CommandId is null || CommandId == Guid.Empty ? "비어 있지 않은 GUID 명령 ID가 필요합니다."
-        : Action is not ("Start" or "Pause" or "Stop") ? "명령은 Start/Pause/Stop만 허용합니다."
+        : Action is not ("Start" or "Pause" or "Resume" or "Stop") ? "명령은 Start/Pause/Resume/Stop만 허용합니다."
         : ServerInstanceId is null || ServerInstanceId == Guid.Empty || SessionId is null || SessionId == Guid.Empty
         ? "최신 상태 응답의 서버·연결 세션 ID가 필요합니다." : null;
 }

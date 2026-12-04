@@ -10,8 +10,8 @@ namespace LineWatch
     // Reads on the main thread; HTTP completion never changes cell/product/robot state.
     [DefaultExecutionOrder(400)]
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(CellRunController), typeof(CellProductTracker))]
-    public sealed class CellStatePublisher : MonoBehaviour
+    [RequireComponent(typeof(CellProductTracker))]
+    public sealed partial class CellStatePublisher : MonoBehaviour
     {
         public enum LinkState { Disabled, Connecting, Online, Offline }
         public const double StateStaleAfterSeconds = 5;
@@ -54,6 +54,7 @@ namespace LineWatch
         {
             commandSessionId = Guid.NewGuid();
             cell = GetComponent<CellRunController>(); tracker = GetComponent<CellProductTracker>();
+            factory=GetComponent<FactoryProcessController>();factoryLayout=GetComponent<FactoryProcessLayout>();
             layout = GetComponent<LineWatchCellLayout>();
             if (layout == null) return;
             if (layout.Scara != null)
@@ -134,6 +135,7 @@ namespace LineWatch
 
         private bool TryCapture(out Snapshot snapshot, out string error)
         {
+            if(factory!=null)return TryCaptureFactory(out snapshot,out error);
             snapshot = null; error = null;
             if (cell == null || tracker == null || layout == null || !cell.isActiveAndEnabled || !tracker.isActiveAndEnabled ||
                 scaraSequence == null || fanucSequence == null || scaraGripper == null || fanucGripper == null)
@@ -253,6 +255,7 @@ namespace LineWatch
         {
             public string state, handoffProductId, faultReason;
             public RobotSnapshot[] robots; public ProductStateSnapshot products;
+            public FactorySnapshot factory;
             public Guid sessionId, expectedServerInstanceId; public long expectedRevision;
         }
         [Serializable]

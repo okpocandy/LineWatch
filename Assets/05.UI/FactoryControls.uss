@@ -1,39 +1,122 @@
 .factory-hud {
-    --panel: rgba(9, 20, 31, 0.96);
-    --accent: rgb(122, 215, 225);
-    --text: rgb(221, 233, 239);
-    --muted: rgb(161, 182, 195);
-    color: var(--text);
-    font-size: 16px;
+    --panel: rgb(15, 26, 41);
+    --surface: rgb(11, 20, 32);
+    --border: rgb(46, 66, 87);
+    --accent: rgb(106, 212, 230);
+    --text: rgb(219, 231, 244);
+    --muted: rgb(137, 159, 180);
+    position: absolute; left: 0; right: 0; top: 0; bottom: 0;
+    color: var(--text); font-size: 14px;
 }
-.factory-header { background-color: var(--panel); padding: 10px 20px; }
-.factory-title { color: var(--accent); font-size: 23px; }
-.factory-detail { color: rgb(225, 203, 143); font-size: 14px; white-space: normal; }
-.factory-progress { font-size: 15px; }
-.factory-legend { color: var(--muted); font-size: 13px; margin-top: 3px; }
-.factory-dock { position: absolute; left: 16px; right: 16px; bottom: 12px; background-color: var(--panel); padding: 8px 12px; border-radius: 6px; }
+.unity-label { padding: 0; margin: 0; flex-shrink: 0; }
+.factory-backplate { position: absolute; background-color: rgb(7, 13, 22); }
+.factory-back-top { left: 0; right: 0; top: 0; height: 207px; }
+.factory-back-bottom { left: 0; right: 0; bottom: 0; height: 221px; }
+.factory-back-left { left: 0; top: 207px; bottom: 221px; width: 298px; }
+.factory-back-right { right: 0; top: 207px; bottom: 221px; width: 360px; }
+.factory-header { position: absolute; left: 0; right: 0; top: 0; height: 82px; flex-direction: row; align-items: center; padding-left: 24px; padding-right: 24px; background-color: var(--surface); border-bottom-width: 1px; border-bottom-color: var(--border); }
+.factory-brand { flex-direction: row; align-items: center; flex-grow: 1; }
+.factory-brand-mark { color: var(--accent); font-size: 27px; -unity-font-style: bold; border-left-width: 3px; border-left-color: var(--accent); padding-left: 12px; margin-right: 14px; }
+.factory-brand-title { font-size: 24px; -unity-font-style: bold; letter-spacing: 1px; }
+.factory-eyebrow { color: var(--muted); font-size: 11px; margin-bottom: 6px; }
+.factory-wordmark .factory-eyebrow { font-size: 10px; margin-bottom: 0; }
+.factory-state { font-size: 17px; margin-right: 28px; }
+.factory-simulation-badge { color: rgb(229, 188, 104); background-color: rgb(53, 45, 28); padding: 7px 12px; border-radius: 4px; font-size: 12px; margin-right: 24px; }
+.factory-clock { font-size: 12px; color: var(--muted); }
+.factory-sidebar, .factory-right, .factory-products, .factory-metric { background-color: var(--panel); border-width: 1px; border-color: var(--border); border-radius: 6px; }
+.factory-sidebar { position: absolute; left: 18px; top: 100px; bottom: 20px; width: 260px; padding: 16px; }
+.factory-right { position: absolute; right: 18px; top: 100px; bottom: 20px; width: 322px; padding: 16px; }
+.factory-section-title { font-size: 23px; -unity-font-style: bold; margin-bottom: 5px; }
+.factory-muted { font-size: 12px; color: var(--muted); white-space: normal; }
+.factory-small { font-size: 12px; white-space: normal; color: var(--muted); }
+.factory-equipment-row { font-size: 14px; white-space: normal; padding-top: 12px; padding-bottom: 12px; border-bottom-width: 1px; border-bottom-color: var(--border); }
+.factory-divider-section { margin-top: 15px; padding-top: 12px; border-top-width: 1px; border-top-color: var(--border); }
+.factory-legend { font-size: 11px; color: var(--muted); white-space: normal; margin-top: 16px; }
+.factory-kpis { position: absolute; left: 298px; right: 360px; top: 100px; height: 103px; flex-direction: row; }
+.factory-metric { flex-grow: 1; flex-basis: 0; min-width: 0; margin-right: 10px; padding: 12px; }
+.factory-metric-value { font-size: 33px; color: var(--accent); -unity-font-style: bold; }
+.factory-world-viewport { position: absolute; left: 298px; right: 360px; top: 207px; bottom: 221px; }
+.factory-camera-tools { position: absolute; left: 307px; top: 217px; flex-direction: row; align-items: center; }
+.factory-live-tag { color: rgb(99, 222, 178); background-color: rgb(15, 33, 34); font-size: 11px; padding: 6px 10px; border-radius: 4px; margin-right: 10px; }
+.factory-camera-tools .factory-button { min-width: 48px; min-height: 28px; font-size: 12px; padding: 5px 9px; }
+.factory-viewport-caption { position: absolute; left: 310px; right: 370px; bottom: 234px; font-size: 10px; color: rgb(137, 178, 190); }
+.factory-products { position: absolute; left: 298px; right: 360px; bottom: 20px; height: 197px; padding: 12px 16px; }
+.factory-section-row { flex-direction: row; justify-content: space-between; align-items: center; }
+.factory-section-row .factory-muted { font-size: 11px; }
+.factory-table-head, .factory-product-row { flex-direction: row; padding-top: 5px; padding-bottom: 5px; }
+.factory-table-head { border-bottom-width: 1px; border-bottom-color: var(--border); color: var(--muted); font-size: 11px; }
+.factory-product-row { font-size: 12px; border-bottom-width: 1px; border-bottom-color: rgb(29, 44, 62); }
+.factory-col-id { width: 33%; }
+.factory-col-kind { width: 19%; }
+.factory-col-stage { flex-grow: 1; flex-basis: 0; min-width: 0; }
+#product-rows { flex-grow: 1; min-height: 0; }
+.factory-alarm-chip { color: rgb(99, 222, 178); background-color: rgb(27, 51, 48); font-size: 10px; padding: 4px 8px; border-radius: 3px; }
+.factory-alarm-title { font-size: 22px; -unity-font-style: bold; margin-top: 9px; margin-bottom: 9px; white-space: normal; }
+.factory-accent { color: var(--accent); font-size: 12px; white-space: normal; }
+.factory-alarm-detail { font-size: 13px; color: rgb(174, 192, 210); white-space: normal; margin-top: 10px; margin-bottom: 10px; }
+.factory-monitor-row { font-size: 13px; color: var(--muted); white-space: normal; margin-top: 7px; margin-bottom: 7px; }
+.factory-controls { margin-top: 14px; padding-top: 12px; border-top-width: 1px; border-top-color: var(--border); }
 .factory-row { flex-direction: row; flex-wrap: wrap; align-items: center; }
-.factory-button {
-    min-height: 34px; min-width: 86px; margin: 3px 6px 3px 0;
-    padding: 4px 12px; background-color: rgb(25, 58, 73); color: var(--text);
-    border-width: 1px; border-color: rgb(71, 119, 136); border-radius: 4px;
-    -unity-font-style: bold;
-}
-.factory-button:hover { background-color: rgb(36, 86, 103); }
-.factory-button:active { background-color: rgb(18, 46, 59); }
-.factory-button:focus { border-width: 2px; border-color: var(--accent); }
-.factory-stop { background-color: rgb(92, 49, 39); border-color: rgb(186, 117, 84); }
-.factory-button:disabled { color: rgb(128, 147, 160); background-color: rgb(24, 34, 45); border-color: rgb(52, 66, 79); }
-.factory-mode { color: var(--muted); font-size: 14px; margin-left: 12px; white-space: normal; }
-.factory-card { flex-grow: 1; flex-basis: 30%; min-width: 270px; padding: 5px 8px 0 0; }
-.factory-stock { color: var(--accent); font-size: 14px; white-space: normal; }
-.factory-result { color: var(--muted); font-size: 13px; white-space: normal; margin-top: 5px; }
-.status-running { color: rgb(125, 224, 164); }
-.status-wait { color: rgb(244, 204, 116); }
-.status-fault { color: rgb(255, 155, 151); }
-.factory-recovery { border-top-width: 1px; border-top-color: rgb(86, 106, 120); padding-top: 6px; margin-top: 6px; }
-.factory-recovery-status { font-size: 15px; white-space: normal; }
-.factory-recovery-reason { flex-grow: 1; min-width: 420px; min-height: 34px; margin-right: 12px; margin-top: 3px; margin-bottom: 3px; }
-.factory-recovery-reason > .unity-text-field__label { min-width: 140px; color: var(--text); }
-.factory-recovery-reason > .unity-text-field__input { background-color: rgb(22, 40, 53); color: var(--text); padding: 4px 8px; }
-.factory-recovery-record { color: var(--muted); font-size: 13px; white-space: normal; margin-top: 3px; }
+.factory-button { color: var(--text); background-color: rgb(33, 51, 72); border-width: 1px; border-color: rgb(65, 86, 108); border-radius: 4px; min-height: 32px; min-width: 74px; padding: 6px 9px; margin: 3px 5px 3px 0; font-size: 12px; }
+.factory-button:hover { background-color: rgb(51, 76, 103); border-color: rgb(94, 165, 201); }
+.factory-button:active { background-color: rgb(22, 40, 58); }
+.factory-button:focus { border-color: var(--accent); border-width: 2px; }
+.factory-button:disabled { color: rgb(110, 129, 148); background-color: rgb(23, 36, 51); border-color: rgb(42, 58, 75); }
+.factory-controls .factory-button { flex-grow: 1; flex-basis: 40%; }
+.factory-stop { border-color: rgb(128, 84, 76); }
+.factory-primary { background-color: rgb(23, 72, 84); border-color: rgb(53, 155, 168); }
+.factory-mode { flex-basis: 100%; white-space: normal; font-size: 11px; color: var(--muted); margin-top: 5px; }
+.factory-card { margin-top: 8px; padding-top: 8px; border-top-width: 1px; border-top-color: var(--border); }
+.factory-stock { color: var(--accent); font-size: 12px; white-space: normal; }
+.factory-result { color: rgb(228, 188, 104); font-size: 11px; white-space: normal; margin-top: 7px; }
+.factory-events { margin-top: 16px; }
+.factory-event { color: rgb(150, 174, 196); font-size: 12px; white-space: normal; padding-left: 8px; border-left-width: 2px; border-left-color: rgb(54, 112, 129); }
+.factory-foldout { color: var(--muted); font-size: 12px; margin-top: 12px; }
+.factory-recovery { margin-top: 8px; padding-top: 8px; border-top-width: 1px; border-top-color: var(--border); }
+.factory-recovery-status { font-size: 12px; white-space: normal; }
+.factory-recovery-record { font-size: 11px; color: var(--muted); white-space: normal; margin-top: 7px; }
+.factory-recovery-reason { flex-grow: 1; flex-shrink: 0; flex-basis: 100%; width: 100%; min-width: 0; min-height: 92px; flex-direction: column; margin-left: 0; margin-right: 0; margin-top: 6px; margin-bottom: 5px; }
+.factory-recovery-reason > .unity-text-field__label { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+.factory-recovery-reason .unity-base-text-field__input { color: rgb(236, 246, 255); background-color: rgb(22, 40, 53); min-height: 64px; padding: 8px; border-width: 1px; border-color: rgb(81, 130, 151); white-space: normal; }
+.factory-recovery-reason .unity-base-text-field__input:focus { border-color: var(--accent); }
+.factory-input-help { flex-basis: 100%; color: var(--muted); font-size: 11px; white-space: normal; margin-top: 4px; margin-bottom: 8px; }
+.factory-recovery .factory-button, #training-actions .factory-button { flex-grow: 1; flex-basis: 100%; margin-right: 0; }
+.factory-hud .unity-scroller--vertical { width: 9px; }
+.factory-hud .unity-scroller__low-button, .factory-hud .unity-scroller__high-button { display: none; }
+.factory-hud .unity-base-slider__dragger { background-color: rgb(72, 98, 121); border-width: 0; }
+.status-running { color: rgb(99, 222, 178); }
+.status-wait { color: rgb(237, 190, 90); }
+.status-fault { color: rgb(252, 103, 109); }
+#training-actions { flex-direction: row; flex-wrap: wrap; align-items: center; }
+#maintenance-reading, #maintenance-meter, #sensor-alignment { flex-basis: 100%; width: 100%; min-width: 0; margin-left: 0; margin-right: 0; }
+#sensor-alignment { flex-direction: column; margin-top: 6px; margin-bottom: 6px; }
+#sensor-alignment > .unity-base-field__label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+#sensor-alignment .unity-base-text-field__input { color: var(--text); background-color: rgb(22, 40, 53); }
+#maintenance-meter { height: 18px; margin-top: 5px; margin-bottom: 6px; }
+#maintenance-meter .unity-progress-bar__background { background-color: rgb(38, 56, 75); }
+#maintenance-meter .unity-progress-bar__progress { background-color: rgb(53, 170, 190); }
+#maintenance-meter .unity-progress-bar__title { font-size: 10px; }
+.factory-sidebar .factory-equipment-row { margin: 0; padding: 9px 6px; min-height: 48px; border-width: 0; border-bottom-width: 1px; border-radius: 0; background-color: rgba(0, 0, 0, 0); -unity-text-align: middle-left; }
+.factory-sidebar .factory-equipment-row:hover, .factory-sidebar .equipment-selected { background-color: rgb(28, 49, 66); }
+#camera-selection { width: 220px; margin: 0; font-size: 12px; }
+#camera-selection .unity-base-popup-field__input { color: var(--text); background-color: rgb(33, 51, 72); min-height: 28px; border-color: var(--border); border-width: 1px; border-radius: 4px; }
+.factory-equipment-window { position: absolute; right: 18px; top: 100px; bottom: 20px; width: 420px; padding: 16px; background-color: var(--panel); border-color: var(--accent); border-width: 1px; border-radius: 6px; }
+.equipment-window-open .factory-right { display: none; }
+.equipment-window-open .factory-kpis, .equipment-window-open .factory-world-viewport, .equipment-window-open .factory-products { right: 458px; }
+.equipment-window-open .factory-viewport-caption { right: 468px; }
+.equipment-window-open .factory-back-right { width: 458px; }
+#close-equipment { min-width: 44px; min-height: 27px; margin: 0; }
+#equipment-resume { margin-top: 12px; }
+.factory-condition-dashboard { margin-top: 14px; padding-top: 12px; border-top-width: 1px; border-top-color: var(--border); flex-shrink: 0; }
+.factory-condition-grid { flex-direction: row; flex-wrap: wrap; margin-top: 8px; }
+.factory-condition-card { flex-basis: 46%; flex-grow: 1; flex-shrink: 0; min-width: 0; margin: 0 5px 6px 0; padding: 9px; border-width: 1px; border-color: var(--border); border-radius: 4px; background-color: rgb(15, 31, 45); }
+.factory-condition-number { font-size: 25px; color: var(--accent); -unity-font-style: bold; margin-bottom: 5px; }
+.factory-condition-limit { color: var(--muted); font-size: 10px; white-space: normal; margin-top: 4px; margin-right: 8px; }
+.factory-condition-gauge { height: 8px; min-height: 8px; margin-bottom: 4px; }
+.factory-condition-gauge .unity-progress-bar__title-container { display: none; }
+.factory-condition-gauge .unity-progress-bar__container { height: 8px; min-height: 0; }
+.factory-condition-gauge .unity-progress-bar__background { height: 8px; min-height: 0; margin: 0; border-width: 0; background-color: rgb(30, 48, 62); }
+.factory-condition-gauge .unity-progress-bar__progress { height: 8px; margin: 0; border-width: 0; background-color: rgb(69, 178, 200); }
+.factory-condition-legend { flex-direction: row; flex-wrap: wrap; margin-top: 4px; }
+.factory-condition-plot { height: 116px; flex-shrink: 0; margin-top: 5px; background-color: rgb(9, 21, 32); border-width: 1px; border-color: var(--border); }
+.factory-equipment-window .factory-recovery, .factory-equipment-window .factory-row, .factory-maintenance-host, .factory-recovery-host { flex-shrink: 0; }

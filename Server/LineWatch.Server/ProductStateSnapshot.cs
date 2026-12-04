@@ -6,11 +6,13 @@ public sealed record ProductStateSnapshot(ProductSnapshot[]? Records, string[]? 
     bool? TrackerFaulted, string? TrackerFaultReason, string? TrackerFaultProductId,
     bool? PhysicalStateMatches, string? PhysicalStateError, string? PhysicalMismatchProductId)
 {
-    public string? Validate(string? handoffProductId)
+    public string? Validate(string? handoffProductId, bool singleProcess = false)
     {
         if (Records == null || WaitingIds == null || Records.Any(r => r == null || !CellSnapshot.ValidId(r.Id) ||
-            r.Destination is not ("A" or "B") || !ValidLocation(r.Location) ||
-            (r.Location is "OutputA" or "OutfeedA") && r.Destination != "A" || (r.Location is "OutputB" or "OutfeedB") && r.Destination != "B"))
+            r.Destination is not ("A" or "B") && !(singleProcess && r.Destination == "C") || !ValidLocation(r.Location, singleProcess) ||
+            (r.Location is "OutputA" or "OutfeedA" or "PackingA") && r.Destination != "A" ||
+            (r.Location is "OutputB" or "OutfeedB" or "PackingB") && r.Destination != "B" ||
+            (r.Location is "OutputC" or "OutfeedC" or "PackingC") && r.Destination != "C"))
             return "상품 ID·목적지·위치를 확인하세요.";
         if (Records.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != Records.Length)
             return "상품 ID는 중복될 수 없습니다.";
@@ -18,7 +20,7 @@ public sealed record ProductStateSnapshot(ProductSnapshot[]? Records, string[]? 
         {
             if (record.Location == "Lost")
             {
-                if (!ValidLocation(record.LostFrom) || record.LostFrom is "OutputA" or "OutputB" or "Removed" or "Lost" ||
+                if (!ValidLocation(record.LostFrom, singleProcess) || record.LostFrom is "OutputA" or "OutputB" or "OutputC" or "Removed" or "Lost" ||
                     string.IsNullOrWhiteSpace(record.LossReason)) return "손실 확정의 원래 위치·사유를 확인하세요.";
             }
             else if (record.LostFrom != null || record.LossReason != null) return "손실 정보는 Lost 상품에만 보냅니다.";
@@ -42,7 +44,8 @@ public sealed record ProductStateSnapshot(ProductSnapshot[]? Records, string[]? 
         return null;
     }
 
-    private static bool ValidLocation(string? location)
-        => location is "Waiting" or "Input" or "Scara" or "Handoff" or "Fanuc" or "OutputA" or "OutputB" or "Removed" or "Lost" or "OutfeedA" or "OutfeedB";
+    private static bool ValidLocation(string? location, bool singleProcess)
+        => location is "Waiting" or "Input" or "Scara" or "Handoff" or "Fanuc" or "OutputA" or "OutputB" or "Lost" or "OutfeedA" or "OutfeedB" ||
+            (singleProcess ? location is "Receiving" or "MainConveyor" or "PackingA" or "PackingB" or "PackingC" or "OutputC" or "OutfeedC" : location == "Removed");
 }
 public sealed record ProductSnapshot(string? Id, string? Destination, string? Location, string? LostFrom = null, string? LossReason = null);

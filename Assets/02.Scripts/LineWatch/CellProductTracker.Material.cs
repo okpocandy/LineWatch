@@ -17,6 +17,7 @@ namespace LineWatch
             public GameObject Cart;
             public bool Returning;
             public Transform ReceivingStation;
+            public Transform[] ReceivingStations;
             public Vector3 AnchorTarget;
             public Quaternion StartRotation,TargetRotation;
             public string Reason;
@@ -40,6 +41,8 @@ namespace LineWatch
         public IReadOnlyList<MaterialReceipt> FactoryMaterialReceipts=>materialReceipts.AsReadOnly();
         public bool FactoryMaterialActive=>materialRun!=null;
         internal bool FactoryMaterialRecoveryReturn=>materialRun!=null && materialRun.Returning;
+        internal string FactoryMaterialEquipmentFor(string id)=>materialRun!=null && materialRun.Ids.Contains(id)?
+            materialRun.Inbound?"RECEIVING":"SHIPPING-"+materialRun.Destination:null;
         public int FactoryShippedCount=>Snapshot().Count(r=>ProductRegistry.IsOutput(r.Location) && factoryRuns[r.Id].Shipped && !factoryUncertain.Contains(r.Id));
         public int FactoryCompletedLostCount=>Snapshot().Count(r=>ProductRegistry.IsOutput(r.Location) && factoryRuns[r.Id].CompletedLost && !factoryUncertain.Contains(r.Id));
         public int FactoryOnsiteCompletedCount=>FactoryCompletedCount-FactoryShippedCount-FactoryCompletedLostCount;
@@ -125,7 +128,7 @@ namespace LineWatch
                     {
                         if(!flow.TryAdmitReceived(id,out error))return false;
                         Receipt(id,ProductLocation.Waiting,null);
-                        materialReceipts.Add(new MaterialReceipt(id,job.Returning?"Returned":"Received",job.ReceivingStation.name,null,distance,job.Reason));
+                        materialReceipts.Add(new MaterialReceipt(id,job.Returning?"Returned":"Received",(job.ReceivingStations!=null?job.ReceivingStations[i]:job.ReceivingStation).name,null,distance,job.Reason));
                     }
                     else
                     {

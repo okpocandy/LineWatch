@@ -18,6 +18,7 @@ namespace LineWatch
         private readonly Dictionary<string, Outcome> handled = new Dictionary<string, Outcome>();
         private CellStatePublisher publisher;
         private CellRunController cell;
+        private FactoryProcessController factory;
         private UnityWebRequest request;
         private string scope;
         private double nextPollAt;
@@ -32,7 +33,7 @@ namespace LineWatch
         public bool IsSending => request != null;
 
         private void Awake()
-        { publisher = GetComponent<CellStatePublisher>(); cell = GetComponent<CellRunController>(); }
+        { publisher = GetComponent<CellStatePublisher>(); cell = GetComponent<CellRunController>(); factory=GetComponent<FactoryProcessController>(); }
 
         private void LateUpdate()
         {
@@ -75,14 +76,15 @@ namespace LineWatch
                         { outcome.Reason = "이전 연결 세션의 대기 명령은 실행하지 않습니다."; RejectedBeforeExecution++; }
                         else if (delivery.RemainingSeconds.Value <= now - requestStartedAt)
                         { outcome.Reason = "접수 후 유효시간 5초가 지난 명령은 실행하지 않습니다."; RejectedBeforeExecution++; }
-                        else if (cell == null || !cell.isActiveAndEnabled)
+                        else if (factory!=null?!factory.isActiveAndEnabled:cell==null || !cell.isActiveAndEnabled)
                             outcome.Reason = "셀 운전 관리자를 사용할 수 없습니다.";
                         else
                         {
                             ExecutionAttempts++;
                             try
                             {
-                                outcome.Succeeded = cell.TryExecute(ToCommand(delivery.Action), out var error);
+                                string error;
+                                outcome.Succeeded = factory!=null?factory.TryExecute(ToCommand(delivery.Action), out error):cell.TryExecute(ToCommand(delivery.Action), out error);
                                 outcome.Reason = outcome.Succeeded ? null : error;
                             }
                             catch (Exception ex) { outcome.Reason = "명령 실행 중 오류: " + ex.Message; }
@@ -108,7 +110,7 @@ namespace LineWatch
                 if (batch == null || batch.Any(c => c == null || c.CellId != publisher.CellId || c.CommandId == Guid.Empty ||
                     c.Status != "Pending" || c.ServerInstanceId == Guid.Empty || c.SessionId == Guid.Empty ||
                     !c.RemainingSeconds.HasValue || double.IsNaN(c.RemainingSeconds.Value) || double.IsInfinity(c.RemainingSeconds.Value) ||
-                    (c.Action != "Start" && c.Action != "Pause" && c.Action != "Stop")))
+                    (c.Action != "Start" && c.Action != "Pause" && c.Action != "Resume" && c.Action != "Stop")))
                 { LastError = "서버 명령 응답 형식이 올바르지 않습니다."; return false; }
                 delivery = batch.OrderBy(c => c.Sequence).FirstOrDefault();
                 return delivery != null;
@@ -117,7 +119,7 @@ namespace LineWatch
         }
 
         private static CellRunCommand ToCommand(string action)
-            => action == "Start" ? CellRunCommand.Start : action == "Pause" ? CellRunCommand.Pause : CellRunCommand.Stop;
+            => action == "Start" ? CellRunCommand.Start : action == "Pause" ? CellRunCommand.Pause : action=="Resume"?CellRunCommand.Resume:CellRunCommand.Stop;
 
         private void Send(string url, string json)
         {
